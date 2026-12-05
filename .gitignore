@@ -30,3 +30,17 @@ Thumbs.db
 
 # TypeScript build info
 *.tsbuildinfo
+
+# Extra secret-like files (the example env file stays tracked)
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Tool caches and coverage output
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
