@@ -1,8 +1,17 @@
 # AgentIQ — Agent Evaluation & Data Annotation Platform
 
-A fictional, locally runnable demo of how a bank could evaluate, annotate, test and monitor AI agents. Consumer banking is the example under evaluation. **All data is synthetic. This is not an official Chase/JPMC application and is not connected to any bank.**
+A locally runnable demo of how a bank could test, evaluate and review AI agents. Consumer banking is the example under evaluation. **All data is synthetic. This is not an official Chase/JPMC application and is not connected to any bank.**
 
-Status: Phase 1 (shell) — see [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+Status: Phases 0–6 are built. Phase 3's live check is partial, and Phases 7–14 are not started. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for evidence and [docs/DECISIONS.md](docs/DECISIONS.md) for design choices.
+
+## What works
+
+| Tab | Screen | What it does |
+|---|---|---|
+| 1 | Banking Agent | Chat with the banking assistant. It calls deterministic bank tools, asks for explicit yes/no approval before any payment or transfer, and needs the live model key. |
+| 2 | Trace & Evaluation | Shows every step of a conversation (messages, tool calls, guard decisions, state changes). Runs an evaluation with eight metrics, a verdict, and evidence. |
+| 3 | Annotation | Human review: rate, tag and comment on completed conversations, with saved drafts and submission. Three illustrative cases are seeded. |
+| 4–7 | Test Agent Studio, Live Testing, Pre-production, Production Monitoring | Placeholders. Each says which phase builds it. |
 
 ## Prerequisites
 
@@ -25,7 +34,19 @@ npx playwright install chromium
 cd ..
 ```
 
-Create `.env` from `.env.example` only when you need the live model (Phase 3 onward). Phase 1 needs no key.
+## Live model key (optional)
+
+Without a key the app still runs. Tab 1 reports that the model is not configured, and the judge in Tab 2 is marked "not configured", so evaluations come out INCOMPLETE.
+
+To use the live model, create `.env` in the repo root (copy `.env.example`) and fill in:
+
+```text
+LLM_PROVIDER=gemini
+LLM_MODEL=gemini-3.5-flash-lite
+LLM_API_KEY=your-key-here
+```
+
+`.env` is git-ignored and the key is never returned by any API. The backend reads `.env` on start. Restart it after changing the file.
 
 ## Run
 
@@ -46,7 +67,7 @@ Open http://127.0.0.1:5173. The header shows `API: ok` when the backend is runni
 ## Test
 
 ```powershell
-# Backend (from repo root, venv active)
+# Backend (from repo root, venv active). Uses scripted doubles, so no key or model calls.
 python -m pytest
 
 # Frontend (from frontend/)
@@ -59,19 +80,29 @@ npm run build
 npx playwright test
 ```
 
+The live checks (a real model conversation, a payment approval, and the live judge) are not part of these commands. They need a key and are recorded as partial or blocked in the status log.
+
 ## Repository layout
 
 ```text
-backend/app/        FastAPI app, config, SQLite storage and migrations
-backend/tests/      pytest unit and integration tests
-frontend/src/       React + TypeScript shell (seven tabs, shared components)
-frontend/e2e/       Playwright browser tests
-docs/               Plan, status, decisions
-artifacts/          Screenshots and test output
+backend/app/agents/       Agent 1 loop, provider interface, Gemini adapter, tool declarations
+backend/app/domain/       Deterministic bank data, tools, money handling, consent (P-001)
+backend/app/observability/ Trace recording, redaction, state diffs
+backend/app/evaluation/   Eight-metric evaluation: rules, judge, verdict
+backend/app/annotation/   Human review: seeded cases, queue, revisions
+backend/app/api/          HTTP routes for chat, trace, evaluation and review
+backend/app/storage/      SQLite connection and migrations (0001–0006)
+backend/tests/            pytest unit and integration tests
+frontend/src/             React + TypeScript app (tabs, shared components)
+frontend/e2e/             Playwright browser tests
+docs/                     Plan, status, decisions
+artifacts/                Screenshots and test logs (evidence for the status log)
 ```
 
-## Limitations (Phase 1)
+## Limitations
 
-- Seven tabs exist, but only the shell is built. Each tab says which phase will implement it.
-- The database has only foundation metadata; domain tables arrive in Phase 2.
-- No LLM calls are made yet.
+- **Live model:** one live balance question has run end to end. A live payment approval and the live judge have not been run yet.
+- **Browser tests:** the Tab 2 and Tab 3 pages have no browser tests yet. The shell's browser tests were last run after Phase 3.
+- **Review:** one reviewer identity. No gold dataset, export or calibration yet (Phase 7).
+- **Not built yet:** Test Agent Studio, live agent-to-agent testing, pre-production readiness, and production monitoring (Phases 8–11).
+- **Seeded cases:** the three review cases use the offline scripted model and are labelled as such. They are not live runs.
