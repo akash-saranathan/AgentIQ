@@ -1,6 +1,6 @@
 # AgentIQ — Agent Evaluation & Data Annotation Platform
 
-A locally runnable demo of how a bank could test, evaluate and review AI agents. Consumer banking is the example under evaluation. **All data is synthetic. This is not an official Chase/JPMC application and is not connected to any bank.**
+A locally runnable demo of how a bank could test, evaluate and review AI agents. Consumer banking is the example under evaluation. **All data is synthetic. This is not connected to any bank.**
 
 Status: Phases 0–6 are built. Phase 3's live check is partial, and Phases 7–14 are not started. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for evidence and [docs/DECISIONS.md](docs/DECISIONS.md) for design choices.
 
