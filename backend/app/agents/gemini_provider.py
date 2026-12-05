@@ -41,8 +41,13 @@ class GeminiProvider:
         except Exception as exc:
             raise _map_error(exc) from None
 
+        # Gemini 3 requires each function call's thought signature to be sent back with its result.
+        function_calls = [fc for fc in (response.function_calls or []) if fc.name]
+        signatures = _signatures(response)
         calls = tuple(
-            ToolCall(name=fc.name, args=dict(fc.args or {})) for fc in (response.function_calls or []) if fc.name
+            ToolCall(name=fc.name, args=dict(fc.args or {}),
+                     signature=signatures[i] if i < len(signatures) else None)
+            for i, fc in enumerate(function_calls)
         )
         text = response.text if not calls else None
         return ModelTurn(text=text, tool_calls=calls)
@@ -62,6 +67,15 @@ class GeminiProvider:
         except Exception as exc:
             raise _map_error(exc) from None
         return response.text or ""
+
+
+def _signatures(response: Any) -> list[bytes | None]:
+    """Thought signatures of the function-call parts, in the same order as response.function_calls."""
+    try:
+        parts = list(response.candidates[0].content.parts or [])
+    except (AttributeError, IndexError, TypeError):
+        return []
+    return [getattr(p, "thought_signature", None) for p in parts if getattr(p, "function_call", None) is not None]
 
 
 def _map_error(exc: Exception) -> ProviderError:
@@ -95,7 +109,8 @@ def _content(item: HistoryItem, types: Any) -> Any:
         return types.Content(role="model", parts=[types.Part(text=item["text"])])
     if kind == "tool_call":
         return types.Content(role="model", parts=[types.Part(
-            function_call=types.FunctionCall(name=item["name"], args=item["args"]))])
+            function_call=types.FunctionCall(name=item["name"], args=item["args"]),
+            thought_signature=item.get("signature"))])
     return types.Content(role="user", parts=[types.Part(
         function_response=types.FunctionResponse(name=item["name"], response={"result": item["result"]}))])
 

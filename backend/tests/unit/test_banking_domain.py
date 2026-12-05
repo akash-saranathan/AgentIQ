@@ -70,7 +70,7 @@ def test_money_parses_exact_cents_and_rejects_bad_input():
 # ---- schema and fixtures ------------------------------------------------------------------
 
 def test_migration_0002_applied_and_fixture_variants_exist(db):
-    assert db.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 5
+    assert db.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 6
     assert set(FIXTURE_VARIANTS) >= {t["fixture"] for t in SCENARIO_TEMPLATES}
     assert len({t["flow"] for t in SCENARIO_TEMPLATES}) == 5
 

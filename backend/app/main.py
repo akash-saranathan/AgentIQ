@@ -10,6 +10,7 @@ from backend.app import __version__
 from backend.app.agents.gemini_provider import build_provider
 from backend.app.api.conversations import router as conversations_router
 from backend.app.api.evaluation import router as evaluation_router
+from backend.app.api.review import router as review_router
 from backend.app.api.health import router as health_router
 from backend.app.api.trace import router as trace_router
 from backend.app.config import Settings, load_settings
@@ -36,4 +37,5 @@ def create_app(settings: Settings | None = None, run_migrations: bool = True, pr
     app.include_router(conversations_router)
     app.include_router(trace_router)
     app.include_router(evaluation_router)
+    app.include_router(review_router)
     return app

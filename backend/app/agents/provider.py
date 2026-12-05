@@ -23,6 +23,8 @@ class ToolDecl:
 class ToolCall:
     name: str
     args: dict[str, Any]
+    # Opaque model token that must be sent back with the call (Gemini 3 thought signatures). Never shown or traced.
+    signature: bytes | None = None
 
 
 @dataclass(frozen=True)

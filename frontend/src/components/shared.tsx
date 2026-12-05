@@ -77,7 +77,7 @@ export function Timeline({ items, label }: { items: TimelineItem[]; label: strin
 }
 
 export function ChatBubble({ actor, children }: { actor: "customer" | "agent1" | "agent2"; children: ReactNode }) {
-  const names = { customer: "Customer", agent1: "Banking assistant", agent2: "Synthetic customer" };
+  const names = { customer: "Customer", agent1: "Banking assistant", agent2: "Test customer" };
   return (
     <div className={`chat-bubble chat-bubble--${actor}`}>
       <div className="chat-bubble__actor">{names[actor]}</div>

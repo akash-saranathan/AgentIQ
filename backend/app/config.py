@@ -25,8 +25,24 @@ class Settings:
         return bool(self.llm_provider and self.llm_model and self.llm_api_key)
 
 
+def read_dotenv(path: Path = REPO_ROOT / ".env") -> dict[str, str]:
+    """Minimal KEY=VALUE reader for the git-ignored .env file. No dependency; blank and # lines are skipped."""
+    values: dict[str, str] = {}
+    if not path.is_file():
+        return values
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
 def load_settings(env: dict[str, str] | None = None) -> Settings:
-    source = os.environ if env is None else env
+    # Real environment variables win over .env; .env is only read when no explicit mapping is passed.
+    source = dict(read_dotenv()) if env is None else {}
+    source.update(os.environ if env is None else env)
     db_path = source.get("DATABASE_PATH", "data/agentiq.db")
     path = Path(db_path)
     if not path.is_absolute():

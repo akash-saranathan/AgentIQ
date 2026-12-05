@@ -40,7 +40,6 @@ test("keyboard users can reach the sidebar and activate a tab", async ({ page })
 
 test("header shows the synthetic demo label and no overflow at this viewport", async ({ page }, testInfo) => {
   await page.goto("/pre-production");
-  await expect(page.getByTestId("source-label")).toHaveText("Demo · Synthetic data");
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);

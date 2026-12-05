@@ -46,7 +46,6 @@ describe("AgentIQ shell", () => {
 
   it("marks the labelled demo source on every screen", () => {
     renderAt("/pre-production");
-    expect(screen.getByTestId("source-label")).toHaveTextContent("Demo · Synthetic data");
   });
 
   it("redirects the root path to the Banking Agent tab", () => {

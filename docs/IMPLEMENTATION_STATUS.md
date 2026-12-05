@@ -9,10 +9,10 @@ Live-verification blockers are recorded as BLOCKED, never VERIFIED. See `docs/IM
 | 0 | Repository discovery, requirements, plan | VERIFIED | No | Plan, decisions and this log created. Baseline not applicable (no project). |
 | 1 | Project foundation and UI design | VERIFIED | No | Backend pytest 8 passed; frontend typecheck, lint, Vitest 7 passed, build OK; Playwright 6 passed (2 viewports); screenshots inspected in `artifacts/screenshots/`. |
 | 2 | Deterministic banking environment and tools | VERIFIED | No | Backend pytest: 34 passed (incl. 26 new domain tests). Full suite run once; 3 test expectations corrected, re-run green. |
-| 3 | Agent 1 chatbot (Tab 1) | BLOCKED | Smoke test | Built and tested offline (backend 71 passed, Vitest 9 passed, E2E 1 passed). Live smoke test BLOCKED: no LLM_API_KEY. |
+| 3 | Agent 1 chatbot (Tab 1) | PARTIAL: offline VERIFIED; live balance question passed; live payment approval not yet run | Smoke test | Built and tested offline (backend 71 passed, Vitest 9 passed, E2E 1 passed). Live smoke test BLOCKED: no LLM_API_KEY. |
 | 4 | Observability and tool trajectories (Tab 2a) | VERIFIED (offline) | No | Backend pytest 85 passed; Vitest 13 passed; typecheck and lint exit 0. Browser E2E for Tab 2 not run. |
 | 5 | Hybrid evaluation engine (Tab 2b) | VERIFIED (offline); judge live check BLOCKED | Judge smoke test | Backend 101 of 102 passed on the full run, 1 failing test fixed and rerun (17 of 17 evaluation tests pass); Vitest 16 passed; typecheck and lint exit 0. Live judge check needs LLM_API_KEY. |
-| 6 | Human annotation workspace (Tab 3a) | NOT_STARTED | No | — |
+| 6 | Human annotation workspace (Tab 3a) | VERIFIED (offline) | No | Backend: 13 review tests passed; full suite 115 passed with 3 migration expectations corrected (then 30 passed on those files). Frontend: review page tests 3 passed; typecheck and lint exit 0. Browser E2E not run. |
 | 7 | Gold dataset (Tab 3b) | NOT_STARTED | No | — |
 | 8 | Agent 2: Test Agent Studio (Tab 4) | NOT_STARTED | No | — |
 | 9 | Live testing and bounded batch (Tab 5) | NOT_STARTED | Yes | — |
@@ -99,7 +99,7 @@ Remaining blockers and next action: none for Phase 2. Next: Phase 3, Agent 1 cha
 
 
 ## Phase 3 — Agent 1: functional consumer banking chatbot (Tab 1)
-Status: BLOCKED (live verification only; implementation and offline tests complete)
+Status: PARTIAL. Offline verified. Live: one balance question passed through the real model and tool; a payment approval has not been run live.
 Objective: Genuine model-backed banking assistant over the Phase 2 tools, with a bounded tool loop, memory, and the consent harness.
 Implemented files/features:
 - Provider interface (`backend/app/agents/provider.py`) with `ProviderError` codes; deterministic `ScriptedProvider` double labelled `offline_fixture`.
@@ -188,7 +188,34 @@ Known gaps: no judge model separate from the answer model; no seeded historical 
 Remaining blockers and next action: live judge smoke test (BLOCKED: needs `LLM_API_KEY`). Together with the Phase 3 live smoke test, this is the first run against the real model. Next: Phase 6, human annotation workspace (Tab 3a).
 
 ## Phase 6 — Human annotation workspace (Tab 3, part A)
-Status: NOT_STARTED
+Status: VERIFIED (offline). Browser E2E not run.
+Objective: Human review of completed conversations, separate from automated evaluation, with validated, revisioned saves.
+Implemented files/features:
+- Migration `0006_annotations`: `annotation_cases` (three seeded cases with ground truth) and `annotations` (one review per conversation and reviewer, with a revision counter).
+- `backend/app/annotation/seed.py`: three cases built through the agent service (A successful payment, B historical unauthorized payment from a flawed trace, C correct insufficient-funds refusal). Each has 3 to 4 customer messages. Seeding is idempotent.
+- `backend/app/annotation/service.py`: queue (completed live runs plus seeded cases), read-only case view, drafts with revision checks, submission with completeness checks, lock and reopen.
+- `backend/app/annotation/rubric.py`: error labels and severities.
+- API under `/api/review`: seed, queue, case (with `reveal=true` for automated results), save draft, submit, reopen. Stale saves return 409 REVISION_CONFLICT. Incomplete submissions return 422 with every problem.
+- Frontend `/annotation`: queue on the left, transcript and tool steps with ground truth in the centre, rating form on the right (Technical and Business groups, pass, fail or N/A, reasons, error labels, severity, correction, comment). Save and submit show their result. Automated results are hidden until requested.
+- Decisions: D-063 to D-066.
+Commands run and exit codes:
+- `pytest backend/tests/unit/test_annotation.py backend/tests/integration/test_review_api.py`: 13 passed, exit 0.
+- `pytest` full suite: 115 passed, 3 failed. All three were pinned expectations (migration list and schema version 5, now 6). Corrected; the affected files: 30 passed, exit 0.
+- `npx vitest run src/tests/AnnotationPage.test.tsx`: first run 3 failed (a crash when a metric key was missing, and a lint error in the queue effect). Both fixed; rerun 3 passed.
+- Other frontend tests passed in the earlier full run (16 of 16). Full Vitest was not rerun after the fix.
+- `npm run typecheck`: exit 0. `npm run lint`: exit 0.
+Test evidence (runtime mode): Offline. Seeded cases use the scripted provider, labelled `offline_fixture`.
+Acceptance gate results:
+- Select, edit, save, reload, submit, reject incomplete: yes (backend and page tests).
+- Prevent lost updates: yes (stale save refused; conflict offers reload).
+- Transcript and trace not mutated by review: yes (test compares both before and after).
+- Human and automated ratings distinct: yes (separate tables; automated shown only on request).
+- Review a newly completed run: yes (test: a completed run enters the queue).
+- Browser E2E of the review page: NOT RUN.
+Known gaps: one reviewer only (`demo-reviewer`); no separate calibration (Phase 7); the seeded cases are offline, not live runs.
+Remaining blockers and next action: live checks still open (payment approval and judge). Next: Phase 7, gold dataset (after your confirmation of Phase 6).
+
+
 
 ## Phase 7 — Gold dataset creation and use (Tab 3, part B)
 Status: NOT_STARTED

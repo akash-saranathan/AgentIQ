@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { fetchHealth, type HealthResponse } from "../api/health";
 import { TABS } from "../types/tabs";
-import { SourceLabel, StatusPill, type Tone } from "./shared";
+import { StatusPill, type Tone } from "./shared";
 
 export const BRAND_NAME = "Meridian Bank";
 export const PLATFORM_NAME = "AgentIQ Agent Evaluation Platform";
@@ -44,11 +44,10 @@ export function AppShell() {
           <span className="app-header__logo" aria-hidden="true">AQ</span>
           <div>
             <div className="app-header__name">{PLATFORM_NAME}</div>
-            <div className="app-header__sub">{BRAND_NAME} (fictional demo) · Retail banking</div>
+            <div className="app-header__sub">{BRAND_NAME} · Retail banking</div>
           </div>
         </div>
         <div className="app-header__meta">
-          <SourceLabel>Demo · Synthetic data</SourceLabel>
           <StatusPill tone={apiStatus.tone}>{apiStatus.text}</StatusPill>
         </div>
       </header>

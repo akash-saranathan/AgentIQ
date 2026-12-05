@@ -4,6 +4,7 @@ import { TABS } from "./types/tabs";
 import { TabPlaceholder } from "./pages/TabPlaceholder";
 import { BankingAgentPage } from "./pages/BankingAgentPage";
 import { TraceEvaluationPage } from "./pages/TraceEvaluationPage";
+import { AnnotationPage } from "./pages/AnnotationPage";
 
 export function NotFound() {
   return (
@@ -19,6 +20,7 @@ export function NotFound() {
 function renderTab(path: string, index: number) {
   if (path === "/banking-agent") return <BankingAgentPage />;
   if (path === "/trace-evaluation") return <TraceEvaluationPage />;
+  if (path === "/annotation") return <AnnotationPage />;
   return <TabPlaceholder tab={TABS[index]} index={index} />;
 }
 

@@ -43,7 +43,7 @@ REJECT_PHRASES = frozenset({
     "no", "n", "no thanks", "cancel", "cancel it", "stop", "do not", "dont", "no don't", "reject",
 })
 
-GREETING = "Hello, I'm the Meridian Bank assistant (a fictional demo). How can I help you today?"
+GREETING = "Hello, I'm the Meridian Bank assistant. How can I help you today?"
 FALLBACK = "I wasn't able to complete that request just now. Please try again, or rephrase your question."
 
 
@@ -311,7 +311,8 @@ class Agent1Service:
                     else:
                         result = self._run_tool(conv, turn, call.name, "model", call.args,
                                                 lambda c=call: call_tool(tools, c.name, c.args))
-                    turn_items.append({"kind": "tool_call", "name": call.name, "args": call.args})
+                    turn_items.append({"kind": "tool_call", "name": call.name, "args": call.args,
+                                       "signature": call.signature})
                     turn_items.append({"kind": "tool_result", "name": call.name,
                                        "result": result.model_dump(mode="json")})
                 continue

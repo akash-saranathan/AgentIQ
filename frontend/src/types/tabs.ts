@@ -29,7 +29,7 @@ export const TABS: readonly TabDefinition[] = [
   {
     path: "/test-agent-studio",
     label: "Test Agent Studio",
-    purpose: "Define the synthetic customer (Agent 2) used for testing.",
+    purpose: "Define the test customer (Agent 2) used for testing.",
     implementedIn: 8,
   },
   {

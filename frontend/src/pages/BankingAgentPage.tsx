@@ -83,12 +83,11 @@ export function BankingAgentPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Tab 1"
         title="Banking Agent"
         description="Chat with Agent 1 as a simulated customer. Account facts come from deterministic tools; money moves only after you approve."
         meta={
           <>
-            <SourceLabel>{conversation ? `Mode: ${conversation.runtime_mode.replace("_", " ")}` : "Demo · Synthetic data"}</SourceLabel>
+            {conversation ? <SourceLabel>{`Mode: ${conversation.runtime_mode.replace("_", " ")}`}</SourceLabel> : null}
           </>
         }
       />

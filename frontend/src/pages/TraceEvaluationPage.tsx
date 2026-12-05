@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { eventLabel, fetchTrace, listConversations, type ConversationListItem, type TraceEvent, type TraceView } from "../api/trace";
-import { EmptyState, ErrorState, LoadingState, MetricTile, SourceLabel, StatusPill, type Tone } from "../components/shared";
+import { EmptyState, ErrorState, LoadingState, MetricTile, StatusPill, type Tone } from "../components/shared";
 import { EvaluationPanel } from "./EvaluationPanel";
 import { PageHeader } from "./PageHeader";
 
@@ -100,10 +100,8 @@ export function TraceEvaluationPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Tab 2"
         title="Trace & Evaluation"
         description="Every observable step of a conversation: messages, tool attempts and outcomes, guard decisions and state changes."
-        meta={<SourceLabel>Demo · Synthetic data</SourceLabel>}
       />
       <div className="trace-layout">
         <section className="agent-setup" aria-labelledby="list-heading">
