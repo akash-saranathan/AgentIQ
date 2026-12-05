@@ -24,7 +24,11 @@ describe("AgentIQ shell", () => {
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify(healthBody), { status: 200, headers: { "Content-Type": "application/json" } })),
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const body = url.includes("/api/scenarios") ? { scenarios: [] } : healthBody;
+        return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
     );
   });
 

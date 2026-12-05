@@ -9,7 +9,7 @@ Live-verification blockers are recorded as BLOCKED, never VERIFIED. See `docs/IM
 | 0 | Repository discovery, requirements, plan | VERIFIED | No | Plan, decisions and this log created. Baseline not applicable (no project). |
 | 1 | Project foundation and UI design | VERIFIED | No | Backend pytest 8 passed; frontend typecheck, lint, Vitest 7 passed, build OK; Playwright 6 passed (2 viewports); screenshots inspected in `artifacts/screenshots/`. |
 | 2 | Deterministic banking environment and tools | VERIFIED | No | Backend pytest: 34 passed (incl. 26 new domain tests). Full suite run once; 3 test expectations corrected, re-run green. |
-| 3 | Agent 1 chatbot (Tab 1) | NOT_STARTED | Smoke test | — |
+| 3 | Agent 1 chatbot (Tab 1) | BLOCKED | Smoke test | Built and tested offline (backend 71 passed, Vitest 9 passed, E2E 1 passed). Live smoke test BLOCKED: no LLM_API_KEY. |
 | 4 | Observability and tool trajectories (Tab 2a) | NOT_STARTED | No | — |
 | 5 | Hybrid evaluation engine (Tab 2b) | NOT_STARTED | Judge smoke test | — |
 | 6 | Human annotation workspace (Tab 3a) | NOT_STARTED | No | — |
@@ -99,7 +99,31 @@ Remaining blockers and next action: none for Phase 2. Next: Phase 3, Agent 1 cha
 
 
 ## Phase 3 — Agent 1: functional consumer banking chatbot (Tab 1)
-Status: NOT_STARTED
+Status: BLOCKED (live verification only; implementation and offline tests complete)
+Objective: Genuine model-backed banking assistant over the Phase 2 tools, with a bounded tool loop, memory, and the consent harness.
+Implemented files/features:
+- Provider interface (`backend/app/agents/provider.py`) with `ProviderError` codes; deterministic `ScriptedProvider` double labelled `offline_fixture`.
+- Gemini adapter (`gemini_provider.py`) on google-genai 3.7.0, the only module importing the SDK. Timeouts and SDK errors become ProviderError; messages are not echoed.
+- Tool declarations for the model (`tool_declarations.py`): 10 tools. Execution tools are NOT offered.
+- Agent service (`banking_agent.py`): customer-only consent classifier, consent harness, bounded loop (MAX_STEPS=6), deterministic confirmation text from tool results, persistence.
+- Migration `0003_conversations` (conversations, messages, tool_calls).
+- API: `GET /api/scenarios`, `POST /api/conversations`, `GET /api/conversations/{id}`, `POST /api/conversations/{id}/messages`. Returns 503 PROVIDER_NOT_CONFIGURED without a key.
+- Frontend Tab 1: scenario select, transcript, composer, awaiting-approval panel, tool-call list, honest blocked state.
+Decisions/deviations: D-036 to D-041.
+Commands run and exit codes:
+- `pytest` (backend, full suite, final): 71 passed, exit 0. (First run: 4 failures, all stale expectations or one assertion that expected a model-generated phrase; corrected and re-run green.)
+- `npm run typecheck`: exit 0. `npx vitest run`: 9 passed, exit 0.
+- `npx playwright test e2e/banking-agent.spec.ts`: 1 passed, exit 0 (desktop-1440). Shell spec NOT re-run after Phase 3 changes.
+Test evidence (runtime mode): Offline doubles only. No live model call has been made.
+Screenshots inspected: `artifacts/screenshots/phase3-banking-agent-blocked.png`. Layout and blocked state checked; label contrast and select truncation fixed and re-captured.
+Acceptance gate results:
+- Five flows available: scenario templates exist for all five; multi-turn flows are not yet demonstrated live.
+- Multi-turn memory works: yes at the service level (history sent to the model; tested with doubles).
+- Successful payment updates state and invalid payment is prevented: yes (tests for both).
+- User can inspect prior messages: yes (GET conversation).
+- Live model smoke test: BLOCKED. Needs LLM_PROVIDER=gemini, LLM_MODEL (confirm the ID in Google AI Studio) and LLM_API_KEY in `.env`. Not faked.
+Remaining blockers and next action: B-001 (no API key) and B-003 (model ID not confirmed). Next: add the key to `.env`, confirm the model ID, run one bounded live smoke conversation, record the evidence here, then move to Phase 4.
+
 
 ## Phase 4 — Observability and tool trajectories (Tab 2, part A)
 Status: NOT_STARTED
