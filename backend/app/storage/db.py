@@ -10,9 +10,11 @@ MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 
 def connect(database_path: Path) -> sqlite3.Connection:
     database_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(database_path)
+    # Autocommit mode: business code controls transactions explicitly (BEGIN IMMEDIATE ... COMMIT).
+    conn = sqlite3.connect(database_path, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 5000")
     return conn
 
 
@@ -42,7 +44,6 @@ def migrate(conn: sqlite3.Connection) -> list[str]:
         " name TEXT NOT NULL,"
         " applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))"
     )
-    conn.commit()
     applied_versions = {row[0] for row in conn.execute("SELECT version FROM schema_migrations")}
     applied: list[str] = []
     for version, name, path in _migration_files():

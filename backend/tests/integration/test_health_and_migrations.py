@@ -19,7 +19,7 @@ def _settings(tmp_path, **overrides):
 def test_migrations_apply_once_and_are_idempotent(tmp_path):
     conn = connect(tmp_path / "m.db")
     try:
-        assert migrate(conn) == ["0001_foundation"]
+        assert migrate(conn) == ["0001_foundation", "0002_banking_domain"]
         assert migrate(conn) == []
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert {"schema_migrations", "app_meta"} <= tables
@@ -34,7 +34,7 @@ def test_health_reports_ok_with_migrated_db_and_no_provider(tmp_path):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["database"] == {"reachable": True, "schema_version": 1, "error": None}
+    assert body["database"] == {"reachable": True, "schema_version": 2, "error": None}
     assert body["provider"] == {"configured": False, "provider": None, "model": None}
 
 

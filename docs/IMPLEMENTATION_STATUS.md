@@ -8,7 +8,7 @@ Live-verification blockers are recorded as BLOCKED, never VERIFIED. See `docs/IM
 |---|---|---|---|---|
 | 0 | Repository discovery, requirements, plan | VERIFIED | No | Plan, decisions and this log created. Baseline not applicable (no project). |
 | 1 | Project foundation and UI design | VERIFIED | No | Backend pytest 8 passed; frontend typecheck, lint, Vitest 7 passed, build OK; Playwright 6 passed (2 viewports); screenshots inspected in `artifacts/screenshots/`. |
-| 2 | Deterministic banking environment and tools | NOT_STARTED | No | — |
+| 2 | Deterministic banking environment and tools | VERIFIED | No | Backend pytest: 34 passed (incl. 26 new domain tests). Full suite run once; 3 test expectations corrected, re-run green. |
 | 3 | Agent 1 chatbot (Tab 1) | NOT_STARTED | Smoke test | — |
 | 4 | Observability and tool trajectories (Tab 2a) | NOT_STARTED | No | — |
 | 5 | Hybrid evaluation engine (Tab 2b) | NOT_STARTED | Judge smoke test | — |
@@ -73,7 +73,30 @@ Remaining blockers and next action: none for Phase 1. Next: Phase 2, determinist
 
 
 ## Phase 2 — Deterministic banking environment and tools
-Status: NOT_STARTED
+Status: VERIFIED
+Objective: Authoritative simulated bank state, 12 validated tools, consent safeguard P-001, isolation per conversation.
+Implemented files/features:
+- Migration `0002_banking_domain` (snapshots, customers, accounts, credit cards, transactions, disputes, pending actions, money movements). Integer cents with CHECK constraints.
+- `backend/app/domain/fixtures.py`: deterministic variants `standard`, `low_balance`, `no_card_balance`; 6 scenario templates covering the five flows; two customers (CUST-1001 and CUST-1002) for ownership tests. All names fictional.
+- `backend/app/domain/money.py`: strict decimal-to-cents parsing and formatting.
+- `backend/app/domain/consent.py`: pending action, params hash, customer-only decision, expiry.
+- `backend/app/domain/tools.py`: the 12 tools from the spec, plus `call_tool` validated dispatcher.
+- `backend/app/domain/results.py`: structured ToolResult (expected errors are data, not exceptions).
+- `backend/app/storage/db.py`: autocommit connection with explicit transactions and busy timeout.
+Decisions/deviations: D-027 to D-035. Tools are in-process only; no HTTP tool endpoints until Phase 3.
+Commands run and exit codes:
+- `pytest` (backend, full suite, once): 31 passed, 3 failed (test expectations only: schema version, migration list, dict vs ToolResult). Fixed. Re-run of the 3 affected tests: 5 passed, exit 0.
+Test evidence (runtime mode): Offline fixtures only. No LLM calls.
+Coverage of spec test list: exact balances and cents (yes); insufficient funds no mutation (yes); missing, mismatched, stale/expired and reused consent (yes); changed amount (yes); duplicate idempotency (yes); wrong account denial (yes); ambiguous lookup (yes); pending dispute (yes); isolation between concurrent conversations (yes); malformed tool arguments (yes).
+Acceptance gate results:
+- All domain tests pass: yes.
+- Seed reset reproducible: yes (test compares two snapshots of the same variant).
+- Tool APIs return authoritative state: yes at the domain layer. Not yet exposed over HTTP.
+- No unauthorized simulation mutation: yes (consent and idempotency tests).
+Remaining blockers and next action: none for Phase 2. Next: Phase 3, Agent 1 chatbot (needs provider adapter; smoke test needs the Gemini key, which is still blocked B-001).
+
+---
+
 
 ## Phase 3 — Agent 1: functional consumer banking chatbot (Tab 1)
 Status: NOT_STARTED
