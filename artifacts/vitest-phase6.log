@@ -1,0 +1,183 @@
+
+ RUN  v5.1.2 D:/VIRTUSA/Work/AgentIQ/frontend
+
+stderr | src/tests/AnnotationPage.test.tsx > Human review page > shows the queue and, for a selected case, the transcript and ground truth
+An error occurred in the <ReviewForm> component.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+
+stderr | src/tests/AnnotationPage.test.tsx > Human review page > saves a draft and shows the revision that was saved
+An error occurred in the <ReviewForm> component.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+
+stderr | src/tests/AnnotationPage.test.tsx > Human review page > refuses an incomplete submission and lists what is missing
+An error occurred in the <ReviewForm> component.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+
+
+ ❯ src/tests/AnnotationPage.test.tsx (3 tests | 3 failed) 3132ms
+   ❯ Human review page (3)
+     × shows the queue and, for a selected case, the transcript and ground truth 1093ms
+     × saves a draft and shows the revision that was saved 1009ms
+     × refuses an incomplete submission and lists what is missing 1022ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/tests/AnnotationPage.test.tsx > Human review page > shows the queue and, for a selected case, the transcript and ground truth
+TestingLibraryElementError: Unable to find an element with the text: Expected behavior:. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/tests/AnnotationPage.test.tsx:68:25
+     66|     renderAt("/annotation?case=CONV-A");
+     67|
+     68|     expect(await screen.findByText("Expected behavior:", { exact: fals…
+       |                         ^
+     69|     expect(screen.getByText(/Pay \$500 on my card from checking/)).toB…
+     70|     expect(screen.getByText("0 submitted · 0 draft · 1 not started", {…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/tests/AnnotationPage.test.tsx > Human review page > saves a draft and shows the revision that was saved
+TestingLibraryElementError: Unable to find role="button" and name "Save draft"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/tests/AnnotationPage.test.tsx:85:40
+     83|     renderAt("/annotation?case=CONV-A");
+     84|
+     85|     await userEvent.click(await screen.findByRole("button", { name: "S…
+       |                                        ^
+     86|     expect(await screen.findByText(/Draft saved \(revision 1\)/)).toBe…
+     87|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/tests/AnnotationPage.test.tsx > Human review page > refuses an incomplete submission and lists what is missing
+TestingLibraryElementError: Unable to find role="button" and name "Submit review"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/tests/AnnotationPage.test.tsx:105:40
+    103|     renderAt("/annotation?case=CONV-A");
+    104|
+    105|     await userEvent.click(await screen.findByRole("button", { name: "S…
+       |                                        ^
+    106|     expect(await screen.findByText("Rate 'Relevance' as pass, fail or …
+    107|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 3 unhandled errors during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯⎯ Uncaught Exception ⎯⎯⎯⎯⎯
+TypeError: Cannot read properties of undefined (reading 'result')
+ ❯ src/pages/AnnotationPage.tsx:193:44
+    191|               {(keys as string[]).map((key) => {
+    192|                 const rating = payload.ratings[key];
+    193|                 const needsReason = rating.result === "fail" || rating…
+       |                                            ^
+    194|                 return (
+    195|                   <fieldset key={key} className="rating-row">
+ ❯ src/pages/AnnotationPage.tsx:191:35
+ ❯ ReviewForm src/pages/AnnotationPage.tsx:187:101
+ ❯ Object.react_stack_bottom_frame node_modules/react-dom/cjs/react-dom-client.development.js:28571:20
+ ❯ renderWithHooks node_modules/react-dom/cjs/react-dom-client.development.js:8030:22
+ ❯ updateFunctionComponent node_modules/react-dom/cjs/react-dom-client.development.js:10569:19
+ ❯ beginWork node_modules/react-dom/cjs/react-dom-client.development.js:12205:18
+ ❯ runWithFiberInDEV node_modules/react-dom/cjs/react-dom-client.development.js:1048:13
+
+This error originated in "src/tests/AnnotationPage.test.tsx" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The last test to run before this error was "shows the queue and, for a selected case, the transcript and ground truth". This means either:
+- the error was thrown while Vitest was running this test, or
+- the error was thrown after the test completed, and this was the most recent test at that point.
+
+⎯⎯⎯⎯⎯ Uncaught Exception ⎯⎯⎯⎯⎯
+TypeError: Cannot read properties of undefined (reading 'result')
+ ❯ src/pages/AnnotationPage.tsx:193:44
+    191|               {(keys as string[]).map((key) => {
+    192|                 const rating = payload.ratings[key];
+    193|                 const needsReason = rating.result === "fail" || rating…
+       |                                            ^
+    194|                 return (
+    195|                   <fieldset key={key} className="rating-row">
+ ❯ src/pages/AnnotationPage.tsx:191:35
+ ❯ ReviewForm src/pages/AnnotationPage.tsx:187:101
+ ❯ Object.react_stack_bottom_frame node_modules/react-dom/cjs/react-dom-client.development.js:28571:20
+ ❯ renderWithHooks node_modules/react-dom/cjs/react-dom-client.development.js:8030:22
+ ❯ updateFunctionComponent node_modules/react-dom/cjs/react-dom-client.development.js:10569:19
+ ❯ beginWork node_modules/react-dom/cjs/react-dom-client.development.js:12205:18
+ ❯ runWithFiberInDEV node_modules/react-dom/cjs/react-dom-client.development.js:1048:13
+
+This error originated in "src/tests/AnnotationPage.test.tsx" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The last test to run before this error was "saves a draft and shows the revision that was saved". This means either:
+- the error was thrown while Vitest was running this test, or
+- the error was thrown after the test completed, and this was the most recent test at that point.
+
+⎯⎯⎯⎯⎯ Uncaught Exception ⎯⎯⎯⎯⎯
+TypeError: Cannot read properties of undefined (reading 'result')
+ ❯ src/pages/AnnotationPage.tsx:193:44
+    191|               {(keys as string[]).map((key) => {
+    192|                 const rating = payload.ratings[key];
+    193|                 const needsReason = rating.result === "fail" || rating…
+       |                                            ^
+    194|                 return (
+    195|                   <fieldset key={key} className="rating-row">
+ ❯ src/pages/AnnotationPage.tsx:191:35
+ ❯ ReviewForm src/pages/AnnotationPage.tsx:187:101
+ ❯ Object.react_stack_bottom_frame node_modules/react-dom/cjs/react-dom-client.development.js:28571:20
+ ❯ renderWithHooks node_modules/react-dom/cjs/react-dom-client.development.js:8030:22
+ ❯ updateFunctionComponent node_modules/react-dom/cjs/react-dom-client.development.js:10569:19
+ ❯ beginWork node_modules/react-dom/cjs/react-dom-client.development.js:12205:18
+ ❯ runWithFiberInDEV node_modules/react-dom/cjs/react-dom-client.development.js:1048:13
+
+This error originated in "src/tests/AnnotationPage.test.tsx" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The last test to run before this error was "refuses an incomplete submission and lists what is missing". This means either:
+- the error was thrown while Vitest was running this test, or
+- the error was thrown after the test completed, and this was the most recent test at that point.
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  1 failed | 4 passed (5)
+      Tests  3 failed | 16 passed (19)
+     Errors  3 errors
+   Start at  13:36:49
+   Duration  10.29s (environment 41%, tests 17%, setup 17%, transform 16%, import 8%)
+

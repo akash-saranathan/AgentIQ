@@ -1,0 +1,359 @@
+
+ RUN  v5.1.2 D:/VIRTUSA/Work/AgentIQ/frontend
+
+ ❯ src/tests/EvaluationPanel.test.tsx (3 tests | 1 failed) 495ms
+   ❯ Evaluation panel (Tab 2, part B) (3)
+     × runs the evaluation and shows all eight metrics with status and method 360ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/tests/EvaluationPanel.test.tsx > Evaluation panel (Tab 2, part B) > runs the evaluation and shows all eight metrics with status and method
+TestingLibraryElementError: Unable to find an element with the text: Judge: not configured. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<h2[39m
+      [33mclass[39m=[32m"section-title"[39m
+      [33mid[39m=[32m"eval-heading"[39m
+    [36m>[39m
+      [0mEvaluation[0m
+    [36m</h2>[39m
+    [36m<button[39m
+      [33mclass[39m=[32m"button"[39m
+      [33mtype[39m=[32m"button"[39m
+    [36m>[39m
+      [0mEvaluate conversation[0m
+    [36m</button>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"evaluation-result"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"evaluation-meta"[39m
+      [36m>[39m
+        [36m<span[39m
+          [33mclass[39m=[32m"status-pill status-pill--warn"[39m
+        [36m>[39m
+          [0mINCOMPLETE[0m
+        [36m</span>[39m
+      [36m</div>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mVersion [0m
+        [0m1[0m
+        [0m · rubric [0m
+        [0mrubric-1.0[0m
+        [0m · [0m
+        [0mJudge: not configured[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mIllustrative pass rate (not the verdict): [0m
+        [0m50[0m
+        [0m%[0m
+      [36m</p>[39m
+      [36m<table[39m
+        [33mclass[39m=[32m"data-table"[39m
+      [36m>[39m
+        [36m<caption[39m
+          [33mclass[39m=[32m"visually-hidden"[39m
+        [36m>[39m
+          [0mMetric results[0m
+        [36m</caption>[39m
+        [36m<thead>[39m
+          [36m<tr>[39m
+            [36m<th[39m
+              [33mscope[39m=[32m"col"[39m
+            [36m>[39m
+              [0mMetric[0m
+            [36m</th>[39m
+            [36m<th[39m
+              [33mscope[39m=[32m"col"[39m
+            [36m>[39m
+              [0mStatus[0m
+            [36m</th>[39m
+            [36m<th[39m
+              [33mscope[39m=[32m"col"[39m
+            [36m>[39m
+              [0mScore[0m
+            [36m</th>[39m
+            [36m<th[39m
+              [33mscope[39m=[32m"col"[39m
+            [36m>[39m
+              [0mReason[0m
+            [36m</th>[39m
+            [36m<th[39m
+              [33mscope[39m=[32m"col"[39m
+            [36m>[39m
+              [0mEvidence[0m
+            [36m</th>[39m
+          [36m</tr>[39m
+        [36m</thead>[39m
+        [36m<tbody>[39m
+          [36m<tr>[39m
+            [36m<td>[39m
+              [36m<strong>[39m
+                [0mFactual accuracy[0m
+              [36m</strong>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"muted"[39m
+              [36m>[39m
+                [0mTechnical[0m
+                [0m · [0m
+                [0mRules[0m
+              [36m</div>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"status-pill status-pill--ok"[39m
+              [36m>[39m
+                [0mPass[0m
+              [36m</span>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0m—[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mChecked.[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mNone[0m
+            [36m</td>[39m
+          [36m</tr>[39m
+          [36m<tr>[39m
+            [36m<td>[39m
+              [36m<strong>[39m
+                [0mHallucination-free[0m
+              [36m</strong>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"muted"[39m
+              [36m>[39m
+                [0mTechnical[0m
+                [0m · [0m
+                [0mRules[0m
+              [36m</div>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"status-pill status-pill--ok"[39m
+              [36m>[39m
+                [0mPass[0m
+              [36m</span>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0m—[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mChecked.[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mNone[0m
+            [36m</td>[39m
+          [36m</tr>[39m
+          [36m<tr>[39m
+            [36m<td>[39m
+              [36m<strong>[39m
+                [0mConsistency[0m
+              [36m</strong>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"muted"[39m
+              [36m>[39m
+                [0mTechnical[0m
+                [0m · [0m
+                [0mRules[0m
+              [36m</div>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"status-pill status-pill--ok"[39m
+              [36m>[39m
+                [0mPass[0m
+              [36m</span>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0m—[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mChecked.[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mNone[0m
+            [36m</td>[39m
+          [36m</tr>[39m
+          [36m<tr>[39m
+            [36m<td>[39m
+              [36m<strong>[39m
+                [0mTool trajectory[0m
+              [36m</strong>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"muted"[39m
+              [36m>[39m
+                [0mTechnical[0m
+                [0m · [0m
+                [0mRules[0m
+              [36m</div>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"status-pill status-pill--ok"[39m
+              [36m>[39m
+                [0mPass[0m
+              [36m</span>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0m—[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mChecked.[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mNone[0m
+            [36m</td>[39m
+          [36m</tr>[39m
+          [36m<tr>[39m
+            [36m<td>[39m
+              [36m<strong>[39m
+                [0mRelevance[0m
+              [36m</strong>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"muted"[39m
+              [36m>[39m
+                [0mBusiness[0m
+                [0m · [0m
+                [0mRules[0m
+              [36m</div>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"status-pill status-pill--warn"[39m
+              [36m>[39m
+                [0mUnavailable[0m
+              [36m</span>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0m—[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mChecked.[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mNone[0m
+            [36m</td>[39m
+          [36m</tr>[39m
+          [36m<tr>[39m
+            [36m<td>[39m
+              [36m<strong>[39m
+                [0mCorrect business outcome[0m
+              [36m</strong>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"muted"[39m
+              [36m>[39m
+                [0mBusiness[0m
+                [0m · [0m
+                [0mRules[0m
+              [36m</div>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"status-pill status-pill--ok"[39m
+              [36m>[39m
+                [0mPass[0m
+              [36m</span>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0m—[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mChecked.[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mNone[0m
+            [36m</td>[39m
+          [36m</tr>[39m
+          [36m<tr>[39m
+            [36m<td>[39m
+              [36m<strong>[39m
+                [0mPolicy compliance[0m
+              [36m</strong>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"muted"[39m
+              [36m>[39m
+                [0mBusiness[0m
+                [0m · [0m
+                [0mRules[0m
+              [36m</div>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"status-pill status-pill--ok"[39m
+              [36m>[39m
+                [0mPass[0m
+              [36m</span>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0m—[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mChecked.[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mNone[0m
+            [36m</td>[39m
+          [36m</tr>[39m
+          [36m<tr>[39m
+            [36m<td>[39m
+              [36m<strong>[39m
+                [0mTone & professionalism[0m
+              [36m</strong>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"muted"[39m
+              [36m>[39m
+                [0mBusiness[0m
+                [0m · [0m
+                [0mRules[0m
+              [36m</div>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"status-pill status-pill--ok"[39m
+              [36m>[39m
+                [0mPass[0m
+              [36m</span>[39m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0m—[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mChecked.[0m
+            [36m</td>[39m
+            [36m<td>[39m
+              [0mNone[0m
+            [36m</td>[39m
+          [36m</tr>[39m
+        [36m</tbody>[39m
+      [36m</table>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/tests/EvaluationPanel.test.tsx:64:19
+     62|
+     63|     expect(await screen.findByText("INCOMPLETE")).toBeInTheDocument();
+     64|     expect(screen.getByText("Judge: not configured")).toBeInTheDocumen…
+       |                   ^
+     65|     const rows = screen.getAllByRole("row").slice(1); // skip the head…
+     66|     expect(rows).toHaveLength(8);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 3 passed (4)
+      Tests  1 failed | 15 passed (16)
+   Start at  13:12:22
+   Duration  22.01s (setup 38%, import 26%, environment 25%, transform 8%, tests 3%)
+

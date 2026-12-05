@@ -1,0 +1,113 @@
+import type { ReactNode } from "react";
+
+/** Shows where data comes from. Always visible on data screens (spec: source/mode labels). */
+export function SourceLabel({ children }: { children: ReactNode }) {
+  return <span className="source-label" data-testid="source-label">{children}</span>;
+}
+
+export type Tone = "neutral" | "ok" | "warn" | "risk";
+
+/** Status uses text as well as colour, so it is never colour-only. */
+export function StatusPill({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
+  return <span className={`status-pill status-pill--${tone}`}>{children}</span>;
+}
+
+export function MetricTile({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+  return (
+    <div className="metric-tile">
+      <div className="metric-tile__label">{label}</div>
+      <div className="metric-tile__value">{value}</div>
+      {hint ? <div className="metric-tile__hint">{hint}</div> : null}
+    </div>
+  );
+}
+
+export interface Column<T> {
+  key: string;
+  header: string;
+  render: (row: T) => ReactNode;
+}
+
+export function DataTable<T>({ caption, columns, rows, rowKey }: {
+  caption: string;
+  columns: Column<T>[];
+  rows: T[];
+  rowKey: (row: T) => string;
+}) {
+  return (
+    <table className="data-table">
+      <caption>{caption}</caption>
+      <thead>
+        <tr>
+          {columns.map((c) => (
+            <th scope="col" key={c.key}>{c.header}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={rowKey(row)}>
+            {columns.map((c) => (
+              <td key={c.key}>{c.render(row)}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export interface TimelineItem {
+  id: string;
+  title: string;
+  detail?: string;
+}
+
+export function Timeline({ items, label }: { items: TimelineItem[]; label: string }) {
+  return (
+    <ol className="timeline" aria-label={label}>
+      {items.map((item) => (
+        <li key={item.id} className="timeline__item">
+          <div className="timeline__title">{item.title}</div>
+          {item.detail ? <div className="timeline__detail">{item.detail}</div> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function ChatBubble({ actor, children }: { actor: "customer" | "agent1" | "agent2"; children: ReactNode }) {
+  const names = { customer: "Customer", agent1: "Banking assistant", agent2: "Test customer" };
+  return (
+    <div className={`chat-bubble chat-bubble--${actor}`}>
+      <div className="chat-bubble__actor">{names[actor]}</div>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+export function FilterBar({ children, label }: { children: ReactNode; label: string }) {
+  return <div role="group" aria-label={label} className="filter-bar">{children}</div>;
+}
+
+export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="state state--empty" role="status">
+      <h2 className="state__title">{title}</h2>
+      {children ? <div>{children}</div> : null}
+    </div>
+  );
+}
+
+export function ErrorState({ title, detail }: { title: string; detail?: string }) {
+  return (
+    <div className="state state--error" role="alert">
+      <h2 className="state__title">{title}</h2>
+      {detail ? <div>{detail}</div> : null}
+    </div>
+  );
+}
+
+export function LoadingState({ label = "Loading…" }: { label?: string }) {
+  return <div className="state state--loading" role="status">{label}</div>;
+}

@@ -1,0 +1,51 @@
+.......FF.............................................F................. [ 61%]
+..............................................                           [100%]
+================================== FAILURES ===================================
+________________ test_migrations_apply_once_and_are_idempotent ________________
+
+tmp_path = WindowsPath('C:/Users/DELL/AppData/Local/Temp/pytest-of-DELL/pytest-124/test_migrations_apply_once_and0')
+
+    def test_migrations_apply_once_and_are_idempotent(tmp_path):
+        conn = connect(tmp_path / "m.db")
+        try:
+>           assert migrate(conn) == ["0001_foundation", "0002_banking_domain", "0003_conversations", "0004_trace_events", "0005_evaluations"]
+E           AssertionError: assert ['0001_founda..._annotations'] == ['0001_founda..._evaluations']
+E             
+E             Left contains one more item: '0006_annotations'
+E             Use -v to get more diff
+
+backend\tests\integration\test_health_and_migrations.py:22: AssertionError
+___________ test_health_reports_ok_with_migrated_db_and_no_provider ___________
+
+tmp_path = WindowsPath('C:/Users/DELL/AppData/Local/Temp/pytest-of-DELL/pytest-124/test_health_reports_ok_with_mi0')
+
+    def test_health_reports_ok_with_migrated_db_and_no_provider(tmp_path):
+        app = create_app(_settings(tmp_path))
+        with TestClient(app) as client:
+            response = client.get("/api/health")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == "ok"
+>       assert body["database"] == {"reachable": True, "schema_version": 5, "error": None}
+E       AssertionError: assert {'reachable':...'error': None} == {'reachable':...'error': None}
+E         
+E         Omitting 2 identical items, use -vv to show
+E         Differing items:
+E         {'schema_version': 6} != {'schema_version': 5}
+E         Use -v to get more diff
+
+backend\tests\integration\test_health_and_migrations.py:37: AssertionError
+___________ test_migration_0002_applied_and_fixture_variants_exist ____________
+
+db = <sqlite3.Connection object at 0x000001C50C5CC6D0>
+
+    def test_migration_0002_applied_and_fixture_variants_exist(db):
+>       assert db.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 5
+E       assert 6 == 5
+
+backend\tests\unit\test_banking_domain.py:73: AssertionError
+=========================== short test summary info ===========================
+FAILED backend/tests/integration/test_health_and_migrations.py::test_migrations_apply_once_and_are_idempotent
+FAILED backend/tests/integration/test_health_and_migrations.py::test_health_reports_ok_with_migrated_db_and_no_provider
+FAILED backend/tests/unit/test_banking_domain.py::test_migration_0002_applied_and_fixture_variants_exist
+3 failed, 115 passed in 50.10s
