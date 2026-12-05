@@ -2,8 +2,6 @@
 
 AgentIQ is a locally runnable platform for testing, evaluating and reviewing AI agents. The worked example is a consumer-banking assistant that uses deterministic bank tools, requires explicit customer approval before any money moves, and records every step for audit.
 
-> **All data is synthetic.** This project is not connected to any bank.
-
 **Status:** Phases 0–6 are built. The live-model checks are partly complete, and Phases 7–14 have not started. See [Implementation status](docs/IMPLEMENTATION_STATUS.md) for the evidence and [Decisions](docs/DECISIONS.md) for the design choices.
 
 ## Contents
