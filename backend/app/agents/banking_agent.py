@@ -99,7 +99,9 @@ class Agent1Service:
             (conv_id, scenario_id, snapshot_id, CUSTOMER_ID, self.provider.runtime_mode,
              self.provider.name, self.provider.model, now, now),
         )
-        self.trace.emit(conv_id, "conversation_started", "system", "info", output={
+        # The opening state lets the evaluator check that every later state change is traced.
+        self.trace.emit(conv_id, "conversation_started", "system", "info",
+                        state_before=state_summary(self.conn, snapshot_id), output={
             "scenario_id": scenario_id, "runtime_mode": self.provider.runtime_mode,
             "model_provider": self.provider.name, "model_id": self.provider.model,
         })

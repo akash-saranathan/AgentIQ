@@ -1,0 +1,16 @@
+........................................................................ [ 70%]
+..........F...................                                           [100%]
+================================== FAILURES ===================================
+_ test_missing_trace_event_makes_trace_dependent_metrics_unavailable_not_failed _
+
+db = <sqlite3.Connection object at 0x000001FE445864D0>
+
+    def test_missing_trace_event_makes_trace_dependent_metrics_unavailable_not_failed(db):
+        conv = account_flow(db)
+>       db.execute("DELETE FROM trace_events WHERE conversation_id = ? AND seq = 4", (conv,))
+E       sqlite3.IntegrityError: FOREIGN KEY constraint failed
+
+backend\tests\unit\test_evaluation.py:231: IntegrityError
+=========================== short test summary info ===========================
+FAILED backend/tests/unit/test_evaluation.py::test_missing_trace_event_makes_trace_dependent_metrics_unavailable_not_failed
+1 failed, 101 passed in 24.91s

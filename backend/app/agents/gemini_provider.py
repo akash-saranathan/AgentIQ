@@ -38,16 +38,37 @@ class GeminiProvider:
             response = self._client.models.generate_content(
                 model=self.model, contents=[_content(item, types) for item in history], config=config,
             )
-        except Exception as exc:  # SDK errors vary; classify by name, never echo the message (may contain input)
-            if "timeout" in type(exc).__name__.lower() or "deadline" in str(exc).lower():
-                raise ProviderError("timeout") from None
-            raise ProviderError("unavailable") from None
+        except Exception as exc:
+            raise _map_error(exc) from None
 
         calls = tuple(
             ToolCall(name=fc.name, args=dict(fc.args or {})) for fc in (response.function_calls or []) if fc.name
         )
         text = response.text if not calls else None
         return ModelTurn(text=text, tool_calls=calls)
+
+    def judge(self, *, system: str, prompt: str, timeout_s: float) -> str:
+        """Judge call: no tools, JSON output only. Returns raw text; the evaluator validates it."""
+        from google.genai import types
+
+        try:
+            config = types.GenerateContentConfig(
+                system_instruction=system,
+                temperature=0,
+                response_mime_type="application/json",
+                http_options=types.HttpOptions(timeout=int(timeout_s * 1000)),
+            )
+            response = self._client.models.generate_content(model=self.model, contents=prompt, config=config)
+        except Exception as exc:
+            raise _map_error(exc) from None
+        return response.text or ""
+
+
+def _map_error(exc: Exception) -> ProviderError:
+    # SDK errors vary; classify by name and never echo the message (it may contain input).
+    if "timeout" in type(exc).__name__.lower() or "deadline" in str(exc).lower():
+        return ProviderError("timeout")
+    return ProviderError("unavailable")
 
 
 def _declaration(tool: ToolDecl, types: Any) -> Any:

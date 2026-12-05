@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { eventLabel, fetchTrace, listConversations, type ConversationListItem, type TraceEvent, type TraceView } from "../api/trace";
 import { EmptyState, ErrorState, LoadingState, MetricTile, SourceLabel, StatusPill, type Tone } from "../components/shared";
+import { EvaluationPanel } from "./EvaluationPanel";
 import { PageHeader } from "./PageHeader";
 
 const STATUS_TONE: Record<string, Tone> = {
@@ -166,10 +167,16 @@ export function TraceEvaluationPage() {
         </section>
 
         <aside className="agent-side" aria-labelledby="eval-heading">
-          <h2 id="eval-heading" className="section-title">Evaluation</h2>
-          <EmptyState title="Not run yet">
-            <p>Evaluation is built in Phase 5. The trace above is the evidence it will read.</p>
-          </EmptyState>
+          {selected ? (
+            <EvaluationPanel key={selected} conversationId={selected} />
+          ) : (
+            <>
+              <h2 id="eval-heading" className="section-title">Evaluation</h2>
+              <EmptyState title="Not run yet">
+                <p>Select a conversation, then run an evaluation against the trace.</p>
+              </EmptyState>
+            </>
+          )}
         </aside>
       </div>
     </>

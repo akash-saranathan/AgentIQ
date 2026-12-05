@@ -157,3 +157,8 @@ body { margin: 0; }
 .trace-event__io { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .json { background: var(--neutral-100); padding: 8px; border-radius: 6px; font-size: 0.78rem; overflow-x: auto; margin: 4px 0 0; }
 @media (max-width: 1100px) { .trace-layout { grid-template-columns: 1fr; } .metric-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Tab 2, part B: evaluation panel */
+.evaluation-result { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.evaluation-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.evaluation-alert { font-weight: 600; }
