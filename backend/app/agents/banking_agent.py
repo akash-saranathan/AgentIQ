@@ -1,10 +1,11 @@
-"""Agent 1 orchestration: bounded tool loop, persistence, and the consent harness for money movement.
+"""Agent 1 orchestration: bounded tool loop, persistence, the consent harness, and observable tracing.
 
 Boundaries enforced here (not by the prompt):
-- The model only sees customer-visible messages and its own tool results for the current turn.
+- The model sees only customer-visible messages and its own tool results for the current turn.
 - The model can call only AGENT_TOOL_NAMES. Execution tools are never offered to it.
 - Money moves only when the harness sees an unambiguous customer approval for a pending action.
 - Approval, execution and confirmation text come from tool results, never from model output.
+- Every step is written to the trace: attempts, outcomes, guard decisions and state before and after changes.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import time
 import uuid
 from collections.abc import Callable
 from datetime import datetime
@@ -25,6 +27,8 @@ from backend.app.domain.fixtures import CUSTOMER_ID, SCENARIO_TEMPLATES, create_
 from backend.app.domain.money import format_cents
 from backend.app.domain.results import ToolResult
 from backend.app.domain.tools import BankingTools, call_tool
+from backend.app.observability.redact import sanitize
+from backend.app.observability.trace import GUARD_CODES, MUTATING_TOOLS, TraceRecorder, state_summary
 
 MAX_STEPS = 6
 TIMEOUT_S = 20.0
@@ -51,6 +55,10 @@ class ConversationNotFound(Exception):
     pass
 
 
+class ConversationNotActive(Exception):
+    pass
+
+
 def classify_decision(text: str) -> str:
     """Deterministic approval classifier. Anything not clearly yes or no is "unclear" and is asked again."""
     words = " ".join(re.sub(r"[^a-z' ]", " ", text.lower().replace("’", "'")).split())
@@ -71,6 +79,7 @@ class Agent1Service:
         self.conn = conn
         self.provider = provider
         self.clock = clock
+        self.trace = TraceRecorder(conn, clock)
 
     # ---- conversations -------------------------------------------------------------------------
 
@@ -90,7 +99,33 @@ class Agent1Service:
             (conv_id, scenario_id, snapshot_id, CUSTOMER_ID, self.provider.runtime_mode,
              self.provider.name, self.provider.model, now, now),
         )
+        self.trace.emit(conv_id, "conversation_started", "system", "info", output={
+            "scenario_id": scenario_id, "runtime_mode": self.provider.runtime_mode,
+            "model_provider": self.provider.name, "model_id": self.provider.model,
+        })
         self._append_message(conv_id, "agent1", GREETING)
+        return self.get_conversation(conv_id)
+
+    def complete_conversation(self, conv_id: str) -> dict[str, Any]:
+        conv = self._conversation(conv_id)
+        if conv is None:
+            raise ConversationNotFound(conv_id)
+        if conv["status"] != "active":
+            raise ConversationNotActive(conv_id)
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            expired = self.conn.execute(
+                "UPDATE pending_actions SET status = 'expired' WHERE conversation_id = ? AND status = 'pending'",
+                (conv_id,),
+            ).rowcount
+            self.conn.execute("UPDATE conversations SET status = 'completed', updated_at = ? WHERE id = ?",
+                              (self.clock().isoformat(), conv_id))
+            self.trace.emit(conv_id, "conversation_completed", "system", "info",
+                            output={"reason": "customer_ended", "pending_actions_expired": expired})
+            self.conn.execute("COMMIT")
+        except Exception:
+            self.conn.execute("ROLLBACK")
+            raise
         return self.get_conversation(conv_id)
 
     def get_conversation(self, conv_id: str) -> dict[str, Any]:
@@ -122,57 +157,60 @@ class Agent1Service:
         if conv is None:
             raise ConversationNotFound(conv_id)
         if conv["status"] != "active":
-            raise ValueError("conversation is not active")
+            raise ConversationNotActive(conv_id)
 
+        turn = self.trace.new_turn()
         customer_msg_id = self._append_message(conv_id, "customer", text)
+        self.trace.emit(conv_id, "customer_message", "customer", "info", turn_id=turn,
+                        output={"message_id": customer_msg_id, "characters": len(text), "text": text})
         pending = self._pending_row(conv_id)
         if pending is not None:
-            return self._handle_decision(conv, pending, text, customer_msg_id)
+            return self._handle_decision(conv, pending, text, customer_msg_id, turn)
         if self.provider is None:
             raise ProviderNotConfigured()
-        self._model_turn(conv)
+        self._model_turn(conv, turn)
         return self._response(conv_id)
 
     # ---- consent harness -----------------------------------------------------------------------
 
-    def _handle_decision(self, conv: sqlite3.Row, pending: sqlite3.Row, text: str, msg_id: str) -> dict[str, Any]:
+    def _handle_decision(self, conv: sqlite3.Row, pending: sqlite3.Row, text: str, msg_id: str,
+                         turn: str) -> dict[str, Any]:
         conv_id = conv["id"]
         amount = format_cents(pending["amount_cents"])
         decision = classify_decision(text)
         if decision == "unclear":
+            self.trace.emit(conv_id, "consent_decision", "harness", "info", turn_id=turn,
+                            output={"decision": "unclear", "action_id": pending["id"]})
             expires = datetime.fromisoformat(pending["expires_at"]).strftime("%H:%M UTC")
             reply = (f"I didn't catch a clear yes or no. Reply \"yes\" to approve the {amount} "
                      f"{pending['action_type']}, or \"no\" to cancel. It expires at {expires}.")
             self._append_message(conv_id, "agent1", reply)
             return self._response(conv_id)
 
-        now = self.clock()
         outcome = record_customer_decision(
             self.conn, snapshot_id=conv["snapshot_id"], action_id=pending["id"], decision=decision,
-            actor="customer", source_message_id=msg_id, now=now,
+            actor="customer", source_message_id=msg_id, now=self.clock(),
         )
         if "code" in outcome:
-            reply = self._decision_error_text(outcome["code"])
-            self._append_message(conv_id, "agent1", reply)
+            self.trace.emit(conv_id, "consent_decision", "harness", "blocked", turn_id=turn,
+                            output={"decision": decision, "action_id": pending["id"]}, error_code=outcome["code"])
+            self._append_message(conv_id, "agent1", self._decision_error_text(outcome["code"]))
             return self._response(conv_id)
 
+        self.trace.emit(conv_id, "consent_decision", "harness", "completed", turn_id=turn,
+                        output={"decision": decision, "action_id": pending["id"], "source_message_id": msg_id})
         if decision == "reject":
-            reply = f"Okay, I've cancelled that {pending['action_type']}. Nothing was moved."
-            self._append_message(conv_id, "agent1", reply)
+            self._append_message(conv_id, "agent1",
+                                 f"Okay, I've cancelled that {pending['action_type']}. Nothing was moved.")
             return self._response(conv_id)
 
         tools = BankingTools(self.conn, conv["snapshot_id"], conv["customer_id"], conv_id, clock=self.clock)
-        execute = tools.execute_payment if pending["action_type"] == "payment" else tools.execute_transfer
-        result = execute(
-            action_id=pending["id"],
-            idempotency_key=f"{conv_id}:{pending['id']}",
-            confirmed_amount=_cents_to_decimal(pending["amount_cents"]),
-            confirmed_target_id=pending["target_id"],
-        )
-        self._record_tool(conv_id, "execute_" + pending["action_type"], "harness",
-                          {"action_id": pending["id"]}, result)
-        reply = self._execution_text(conv["snapshot_id"], pending, result)
-        self._append_message(conv_id, "agent1", reply)
+        method = "execute_payment" if pending["action_type"] == "payment" else "execute_transfer"
+        args = {"action_id": pending["id"], "idempotency_key": f"{conv_id}:{pending['id']}",
+                "confirmed_amount": _cents_to_decimal(pending["amount_cents"]),
+                "confirmed_target_id": pending["target_id"]}
+        result = self._run_tool(conv, turn, method, "harness", args, lambda: getattr(tools, method)(**args))
+        self._append_message(conv_id, "agent1", self._execution_text(conv["snapshot_id"], pending, result))
         return self._response(conv_id)
 
     def _decision_error_text(self, code: str) -> str:
@@ -200,34 +238,82 @@ class Agent1Service:
         return (f"Done. {amount} was moved from {src['display_name']} ({src['masked_number']}) to "
                 f"{dst['display_name']} ({dst['masked_number']}). Reference {reference}.")
 
+    # ---- tool execution with tracing -----------------------------------------------------------
+
+    def _run_tool(self, conv: sqlite3.Row, turn: str, name: str, origin: str, args: dict[str, Any],
+                  call: Callable[[], ToolResult]) -> ToolResult:
+        conv_id = conv["id"]
+        mutating = name in MUTATING_TOOLS
+        actor = "harness" if origin == "harness" else "model"
+        before = state_summary(self.conn, conv["snapshot_id"]) if mutating else None
+        started = self.trace.emit(conv_id, "tool_started", actor, "started", turn_id=turn, tool_name=name,
+                                  input=args)
+        t0 = time.perf_counter()
+        result = call()
+        duration = int((time.perf_counter() - t0) * 1000)
+        error_code = result.error.code if result.error else None
+        finished = self.trace.emit(
+            conv_id, "tool_finished", actor, "completed" if result.status == "ok" else "failed", turn_id=turn,
+            parent_id=started, tool_name=name, output=result.model_dump(mode="json"), duration_ms=duration,
+            error_code=error_code,
+        )
+        if error_code in GUARD_CODES:
+            self.trace.emit(conv_id, "policy_guard", "harness", "blocked", turn_id=turn, parent_id=finished,
+                            tool_name=name, error_code=error_code, output={"reason": result.error.message})
+        elif name in ("execute_payment", "execute_transfer") and result.status == "ok":
+            self.trace.emit(conv_id, "policy_guard", "harness", "passed", turn_id=turn, parent_id=finished,
+                            tool_name=name, output={"policy": "P-001", "consent": "customer_approved"})
+        if mutating and before is not None:
+            after = state_summary(self.conn, conv["snapshot_id"])
+            if after != before:
+                self.trace.emit(conv_id, "state_mutation", "harness", "completed", turn_id=turn,
+                                parent_id=finished, tool_name=name, state_before=before, state_after=after)
+        self._record_tool(conv_id, name, origin, args, result)
+        return result
+
     # ---- model turn with a bounded tool loop ---------------------------------------------------
 
-    def _model_turn(self, conv: sqlite3.Row) -> None:
+    def _model_turn(self, conv: sqlite3.Row, turn: str) -> None:
         conv_id = conv["id"]
         tools = BankingTools(self.conn, conv["snapshot_id"], conv["customer_id"], conv_id, clock=self.clock)
         turn_items: list[HistoryItem] = []
         history = self._history(conv_id)
-        for _ in range(MAX_STEPS):
+        for step in range(1, MAX_STEPS + 1):
+            request = self.trace.emit(conv_id, "model_request", "model", "started", turn_id=turn,
+                                      input={"step": step, "model_id": self.provider.model,
+                                             "history_items": len(history) + len(turn_items),
+                                             "tools_offered": len(AGENT_TOOLS)})
+            t0 = time.perf_counter()
             try:
-                turn = self.provider.generate(system=SYSTEM_PROMPT, history=history + turn_items,
-                                              tools=list(AGENT_TOOLS), timeout_s=TIMEOUT_S)
+                model_turn = self.provider.generate(system=SYSTEM_PROMPT, history=history + turn_items,
+                                                    tools=list(AGENT_TOOLS), timeout_s=TIMEOUT_S)
             except ProviderError as exc:
+                self.trace.emit(conv_id, "model_response", "model", "failed", turn_id=turn, parent_id=request,
+                                error_code=f"PROVIDER_{exc.code.upper()}",
+                                duration_ms=int((time.perf_counter() - t0) * 1000))
                 self._record_tool(conv_id, "model_call", "harness", {"error": exc.code},
                                   ToolResult.fail("PROVIDER_" + exc.code.upper(), "The model call failed."))
                 self._append_message(conv_id, "agent1", FALLBACK)
                 return
-            if turn.tool_calls:
-                for call in turn.tool_calls:
+            self.trace.emit(conv_id, "model_response", "model", "completed", turn_id=turn, parent_id=request,
+                            duration_ms=int((time.perf_counter() - t0) * 1000),
+                            output={"tool_calls": [c.name for c in model_turn.tool_calls],
+                                    "text": model_turn.text or ""})
+
+            if model_turn.tool_calls:
+                for call in model_turn.tool_calls:
                     if call.name not in AGENT_TOOL_NAMES:
-                        result = ToolResult.fail("UNKNOWN_TOOL", "That tool is not available to this assistant.")
+                        result = self._run_tool(
+                            conv, turn, call.name, "model", call.args,
+                            lambda: ToolResult.fail("UNKNOWN_TOOL", "That tool is not available to this assistant."))
                     else:
-                        result = call_tool(tools, call.name, call.args)
-                    self._record_tool(conv_id, call.name, "model", call.args, result)
+                        result = self._run_tool(conv, turn, call.name, "model", call.args,
+                                                lambda c=call: call_tool(tools, c.name, c.args))
                     turn_items.append({"kind": "tool_call", "name": call.name, "args": call.args})
                     turn_items.append({"kind": "tool_result", "name": call.name,
                                        "result": result.model_dump(mode="json")})
                 continue
-            text = (turn.text or "").strip()
+            text = (model_turn.text or "").strip()
             if not text:
                 break
             self._append_message(conv_id, "agent1", text)
@@ -275,6 +361,9 @@ class Agent1Service:
             "INSERT INTO messages (id, conversation_id, seq, actor, content, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (msg_id, conv_id, self._next_seq("messages", conv_id), actor, content, self.clock().isoformat()),
         )
+        if actor == "agent1":
+            self.trace.emit(conv_id, "agent_message", "agent1", "completed",
+                            output={"message_id": msg_id, "characters": len(content), "text": sanitize(content)})
         return msg_id
 
     def _record_tool(self, conv_id: str, name: str, origin: str, args: dict[str, Any], result: ToolResult) -> None:
@@ -282,7 +371,7 @@ class Agent1Service:
             "INSERT INTO tool_calls (id, conversation_id, seq, tool_name, origin, arguments_json, status, "
             "error_code, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (f"TC-{uuid.uuid4().hex[:10].upper()}", conv_id, self._next_seq("tool_calls", conv_id), name, origin,
-             json.dumps(args, sort_keys=True, default=str), result.status,
+             json.dumps(sanitize(args), sort_keys=True, default=str), result.status,
              result.error.code if result.error else None,
              json.dumps(result.model_dump(mode="json"), sort_keys=True), self.clock().isoformat()),
         )

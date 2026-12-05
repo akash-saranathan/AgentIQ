@@ -1,0 +1,84 @@
+export interface ConversationListItem {
+  id: string;
+  scenario_id: string;
+  status: string;
+  runtime_mode: string;
+  created_at: string;
+  message_count: number;
+  event_count: number;
+}
+
+export interface StateChange {
+  path: string;
+  before: unknown;
+  after: unknown;
+}
+
+export interface TraceEvent {
+  event_id: string;
+  seq: number;
+  turn_id: string | null;
+  parent_id: string | null;
+  event_type: string;
+  actor: string;
+  status: string;
+  timestamp: string;
+  duration_ms: number | null;
+  tool_name: string | null;
+  error_code: string | null;
+  input: unknown;
+  output: unknown;
+  state_before: unknown;
+  state_after: unknown;
+  changes: StateChange[] | null;
+}
+
+export interface TraceView {
+  conversation_id: string;
+  events: TraceEvent[];
+  counts: {
+    tool_attempts: number;
+    tool_successes: number;
+    tool_failures: number;
+    guard_blocks: number;
+    state_mutations: number;
+  };
+  integrity: { ok: boolean; missing_seq: number[]; event_count: number };
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  const response = await fetch(path, { headers: { Accept: "application/json" } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(body?.detail?.message ?? `Request failed (${response.status})`);
+  }
+  return body as T;
+}
+
+export async function listConversations(): Promise<ConversationListItem[]> {
+  const body = await getJson<{ conversations: ConversationListItem[] }>("/api/conversations");
+  return body.conversations;
+}
+
+export function fetchTrace(conversationId: string): Promise<TraceView> {
+  return getJson<TraceView>(`/api/conversations/${encodeURIComponent(conversationId)}/trace`);
+}
+
+/** Friendly label for an event; the raw type stays visible for engineers. */
+export function eventLabel(event: TraceEvent): string {
+  const names: Record<string, string> = {
+    conversation_started: "Conversation started",
+    customer_message: "Customer message",
+    agent_message: "Assistant reply",
+    model_request: "Model request",
+    model_response: "Model response",
+    tool_started: "Tool attempted",
+    tool_finished: "Tool finished",
+    policy_guard: "Policy guard",
+    consent_decision: "Customer decision",
+    state_mutation: "State changed",
+    conversation_completed: "Conversation ended",
+  };
+  const base = names[event.event_type] ?? event.event_type;
+  return event.tool_name ? `${base}: ${event.tool_name}` : base;
+}

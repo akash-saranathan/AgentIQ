@@ -10,7 +10,7 @@ Live-verification blockers are recorded as BLOCKED, never VERIFIED. See `docs/IM
 | 1 | Project foundation and UI design | VERIFIED | No | Backend pytest 8 passed; frontend typecheck, lint, Vitest 7 passed, build OK; Playwright 6 passed (2 viewports); screenshots inspected in `artifacts/screenshots/`. |
 | 2 | Deterministic banking environment and tools | VERIFIED | No | Backend pytest: 34 passed (incl. 26 new domain tests). Full suite run once; 3 test expectations corrected, re-run green. |
 | 3 | Agent 1 chatbot (Tab 1) | BLOCKED | Smoke test | Built and tested offline (backend 71 passed, Vitest 9 passed, E2E 1 passed). Live smoke test BLOCKED: no LLM_API_KEY. |
-| 4 | Observability and tool trajectories (Tab 2a) | NOT_STARTED | No | — |
+| 4 | Observability and tool trajectories (Tab 2a) | VERIFIED (offline) | No | Backend pytest 85 passed; Vitest 13 passed; typecheck and lint exit 0. Browser E2E for Tab 2 not run. |
 | 5 | Hybrid evaluation engine (Tab 2b) | NOT_STARTED | Judge smoke test | — |
 | 6 | Human annotation workspace (Tab 3a) | NOT_STARTED | No | — |
 | 7 | Gold dataset (Tab 3b) | NOT_STARTED | No | — |
@@ -126,7 +126,33 @@ Remaining blockers and next action: B-001 (no API key) and B-003 (model ID not c
 
 
 ## Phase 4 — Observability and tool trajectories (Tab 2, part A)
-Status: NOT_STARTED
+Status: VERIFIED (offline; browser E2E for Tab 2 not run)
+Objective: Record every observable step of a conversation (messages, tool attempts and outcomes, guard decisions, consent decisions, state changes) as a sanitized, ordered, integrity-checked trace, and show it in Tab 2.
+Implemented files/features:
+- Migration `0004_trace_events`: `trace_events` with `seq` unique per conversation, CHECK lists for event type, status and actor.
+- `backend/app/observability/redact.py`: `sanitize()` masks 9–19 digit numbers to `****last4`, redacts secret-like keys, drops reasoning-like keys, truncates strings over 500 characters.
+- `backend/app/observability/trace.py`: `TraceRecorder` (seq assigned atomically), `GUARD_CODES` (21), `MUTATING_TOOLS`, `state_summary`, `diff_state`, `build_trace_view` (counts and integrity check).
+- `backend/app/agents/banking_agent.py`: emits conversation_started, customer_message, model_request/response, tool_started/finished, policy_guard, consent_decision, state_mutation, agent_message, conversation_completed. Unknown tools called by the model are traced as UNKNOWN_TOOL with actor `model`.
+- API: `GET /api/conversations` (list), `GET /api/conversations/{id}/trace` (404 CONVERSATION_NOT_FOUND), `POST /api/conversations/{id}/complete` (expires pending actions; 409 CONVERSATION_NOT_ACTIVE on repeat or further messages).
+- Frontend Tab 2: `/trace-evaluation?conversation=<id>` with conversation list, metric tiles, integrity pill, expandable events (state-change table, input and output JSON). Evaluation panel shows "Not run yet — Phase 5". Link to the trace from the Banking Agent tab.
+Decisions/deviations: D-042 to D-048.
+Commands run and exit codes:
+- `pytest` (backend, full suite, once): 85 passed, exit 0. Includes 11 trace unit tests and 3 trace API tests (`test_trace_api.py`, first run).
+- `npx vitest run`: first run 1 failed (my test asserted a single match for text that appears twice; corrected), final run 13 passed, exit 0.
+- `npm run typecheck`: exit 0.
+- `npm run lint`: first run exit 1 with 2 errors (a synchronous setState in an effect on the trace page; an unused import in a test). Both fixed; final run exit 0.
+Test evidence (runtime mode): Offline fixtures and the scripted provider double. No live model call.
+Screenshots inspected: Not applicable (Playwright not run for Tab 2).
+Acceptance gate results:
+- Ordered, correlated events: yes (seq 1..n, tool_finished.parent_id = tool_started, turn_id groups a turn).
+- Mutations traced with exact before and after state from the authoritative tables: yes (test compares the trace's final state to `state_summary`).
+- Refused and failed actions traced as blocked or failed with codes: yes.
+- No private reasoning in the trace: yes (test checks the serialized trace).
+- Integrity gap detected when an event is removed: yes.
+- Trace persists across a fresh connection: yes.
+- Browser E2E of Tab 2: NOT RUN. Optional per plan; can be added in Phase 13 or with the shell re-run.
+Known gaps: the full Playwright shell spec has not been re-run since Phase 3 or 4 changes.
+Remaining blockers and next action: B-001 (no key) still blocks the Phase 3 live smoke test. Next: Phase 5, hybrid evaluation engine (Tab 2, part B).
 
 ## Phase 5 — Hybrid evaluation engine (Tab 2, part B)
 Status: NOT_STARTED

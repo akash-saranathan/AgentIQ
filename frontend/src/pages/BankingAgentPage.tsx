@@ -10,6 +10,7 @@ import {
   type SendResult,
 } from "../api/conversations";
 import { ChatBubble, EmptyState, ErrorState, LoadingState, SourceLabel, StatusPill, Timeline } from "../components/shared";
+import { Link } from "react-router-dom";
 import { PageHeader } from "./PageHeader";
 
 type Notice = { kind: "error"; title: string; detail?: string } | null;
@@ -113,7 +114,10 @@ export function BankingAgentPage() {
                 {conversation ? "New conversation" : "Start conversation"}
               </button>
               {conversation ? (
-                <p className="muted">Conversation <code>{conversation.conversation_id}</code></p>
+                <p className="muted">
+                  Conversation <code>{conversation.conversation_id}</code> ·{" "}
+                  <Link to={`/trace-evaluation?conversation=${encodeURIComponent(conversation.conversation_id)}`}>View trace</Link>
+                </p>
               ) : null}
             </>
           )}

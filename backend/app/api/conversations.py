@@ -11,7 +11,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.app.agents.banking_agent import Agent1Service, ConversationNotFound, ProviderNotConfigured
+from backend.app.agents.banking_agent import (
+    Agent1Service,
+    ConversationNotActive,
+    ConversationNotFound,
+    ProviderNotConfigured,
+)
 from backend.app.domain.fixtures import SCENARIO_TEMPLATES
 from backend.app.storage.db import connect
 
@@ -89,6 +94,8 @@ def send_message(conversation_id: str, body: SendMessageRequest, request: Reques
     except ProviderNotConfigured:
         raise _error(503, "PROVIDER_NOT_CONFIGURED",
                      "The live model is not configured, so the assistant cannot reply.") from None
+    except ConversationNotActive:
+        raise _error(409, "CONVERSATION_NOT_ACTIVE", "This conversation has ended. Start a new one.") from None
     except ValueError as exc:
         raise _error(422, "INVALID_MESSAGE", str(exc)) from None
     finally:

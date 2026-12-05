@@ -1,0 +1,9 @@
+
+ RUN  v5.1.2 D:/VIRTUSA/Work/AgentIQ/frontend
+
+
+ Test Files  3 passed (3)
+      Tests  13 passed (13)
+   Start at  12:49:49
+   Duration  5.37s (environment 55%, tests 16%, setup 15%, import 10%, transform 3%, worker 1%)
+

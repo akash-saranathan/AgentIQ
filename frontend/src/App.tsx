@@ -3,6 +3,7 @@ import { AppShell } from "./components/AppShell";
 import { TABS } from "./types/tabs";
 import { TabPlaceholder } from "./pages/TabPlaceholder";
 import { BankingAgentPage } from "./pages/BankingAgentPage";
+import { TraceEvaluationPage } from "./pages/TraceEvaluationPage";
 
 export function NotFound() {
   return (
@@ -15,6 +16,12 @@ export function NotFound() {
   );
 }
 
+function renderTab(path: string, index: number) {
+  if (path === "/banking-agent") return <BankingAgentPage />;
+  if (path === "/trace-evaluation") return <TraceEvaluationPage />;
+  return <TabPlaceholder tab={TABS[index]} index={index} />;
+}
+
 export default function App() {
   return (
     <Routes>
@@ -24,7 +31,7 @@ export default function App() {
           <Route
             key={tab.path}
             path={tab.path.slice(1)}
-            element={tab.path === "/banking-agent" ? <BankingAgentPage /> : <TabPlaceholder tab={tab} index={index} />}
+            element={renderTab(tab.path, index)}
           />
         ))}
         <Route path="*" element={<NotFound />} />
