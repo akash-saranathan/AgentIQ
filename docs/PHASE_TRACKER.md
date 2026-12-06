@@ -28,9 +28,9 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 11 | Simulated production monitoring | 7 | ✅ Done | 31 / 31 | 5, 7 | No |
 | 12 | End-to-end integration and polish | All | 🟡 Open items | 39 / 44 | 1–11 | Optional |
 | 13 | Testing, security and performance | — | 🟡 Open items | 34 / 36 | 12 | Opt-in |
-| 14 | Final delivery and documentation | — | 🔄 In progress | 18 / 24 | 13 | No |
+| 14 | Final delivery and documentation | — | ✅ Verified (offline) | 24 / 24 | 13 | No |
 
-**Progress:** 14 of 15 phases built (0–13) and Phase 14 mostly done: documentation, data dictionary, demo script and final screenshots are complete; the final browser run and the clean-copy rehearsal remain. Phases 12 and 13 are open only for live-model checks. 465 of 493 sub-tasks done (94%).
+**Progress:** all 15 phases (0–14) built. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 are open only for live-model checks.
 
 **Order:** 9 (chosen by the owner, done) → 10 (done) → 11 (done) → 12 → 13 → 14. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -47,7 +47,7 @@ This file is the single place to see what is done and what is not. Every piece o
 6. **Evidence goes elsewhere.** Commands, test counts and IDs go in `IMPLEMENTATION_STATUS.md`; decisions go in `DECISIONS.md`. This file only tracks tasks.
 
 ## Current work
-**Now:** Phase 14, started 2026-12-06: documentation and screenshots done; the final browser run and the clean-copy rehearsal remain. Phases 12 and 13 are open only for live-model items.
+**Now:** no offline work remains. Phase 14 closed 2026-12-06 (offline). Phases 12 and 13 are open only for live-model items.
 **Next:** the live-model items, after the owner's go-ahead.
 
 - [ ] Phase 12: Tab 1 polish: payment details shown once (prompt-1.1 written; verify in the live flows)
