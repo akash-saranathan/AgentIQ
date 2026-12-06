@@ -20,6 +20,15 @@ def test_provider_requires_provider_model_and_key():
     assert full.provider_configured is True
 
 
+def test_llm_offline_ignores_a_configured_key_and_blank_keys_count_as_none():
+    keyed = {"LLM_PROVIDER": "gemini", "LLM_MODEL": "m", "LLM_API_KEY": "k"}
+    for flag in ("1", "true", "YES"):
+        settings = load_settings({**keyed, "LLM_OFFLINE": flag})
+        assert settings.provider_configured is False and settings.llm_api_key is None
+    assert load_settings({**keyed, "LLM_OFFLINE": "0"}).provider_configured is True
+    assert load_settings({**keyed, "LLM_API_KEY": "  "}).provider_configured is False
+
+
 def test_empty_values_are_treated_as_unset():
     settings = load_settings({"LLM_PROVIDER": "", "LLM_MODEL": "", "LLM_API_KEY": ""})
     assert settings.llm_provider is None

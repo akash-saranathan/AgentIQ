@@ -99,11 +99,17 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
   );
 }
 
-export function ErrorState({ title, detail }: { title: string; detail?: string }) {
+/** `retry` adds a "Try again" button that reloads the page: for load failures, such as the API being down. */
+export function ErrorState({ title, detail, retry = false }: { title: string; detail?: string; retry?: boolean }) {
   return (
     <div className="state state--error" role="alert">
       <h2 className="state__title">{title}</h2>
       {detail ? <div>{detail}</div> : null}
+      {retry ? (
+        <p className="state__action">
+          <button type="button" className="button button--secondary" onClick={() => window.location.reload()}>Try again</button>
+        </p>
+      ) : null}
     </div>
   );
 }

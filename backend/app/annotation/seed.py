@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from dataclasses import dataclass
 from typing import Any
 
@@ -99,12 +100,29 @@ CASES: tuple[CaseSpec, ...] = (
 )
 
 
+# Two requests seeding an empty database at once would both create the cases and one would fail on the
+# case_key UNIQUE constraint (HTTP 500). Seeding is serialised; the app runs as one process.
+_SEED_LOCK = threading.Lock()
+
+
 def seed_illustrative_cases(conn: sqlite3.Connection) -> list[str]:
-    """Create any missing case. Safe to call repeatedly. Returns the case keys created on this call."""
+    """Create any missing case. Safe to call repeatedly, also at the same time (the Tab 3 page seeds on every
+    load). Returns the case keys created on this call."""
+    with _SEED_LOCK:
+        return _seed_missing(conn)
+
+
+def _seed_missing(conn: sqlite3.Connection) -> list[str]:
     created: list[str] = []
     clock = lambda: FIXTURE_CLOCK  # noqa: E731  fixed clock keeps the seeded timestamps deterministic
     for spec in CASES:
-        if conn.execute("SELECT 1 FROM annotation_cases WHERE case_key = ?", (spec.case_key,)).fetchone():
+        existing = conn.execute(
+            "SELECT c.id, c.status FROM annotation_cases ac JOIN conversations c ON c.id = ac.conversation_id "
+            "WHERE ac.case_key = ?", (spec.case_key,)).fetchone()
+        if existing:
+            # Cases seeded before Phase 12 were left open, so the queue called them "active" (D-111). Close them.
+            if existing["status"] == "active":
+                Agent1Service(conn, None, clock=clock).complete_conversation(existing["id"], reason="seeded_case")
             continue
         service = Agent1Service(conn, ScriptedProvider(turns=list(spec.turns)), clock=clock)
         conv_id = service.start_conversation(spec.scenario_id)["conversation_id"]
@@ -120,5 +138,7 @@ def seed_illustrative_cases(conn: sqlite3.Connection) -> list[str]:
             (spec.case_key, conv_id, spec.title, json.dumps(spec.ground_truth, sort_keys=True),
              FIXTURE_CLOCK.isoformat()),
         )
+        # A review case is a finished conversation: close it, as a real chat is closed before it is reviewed.
+        service.complete_conversation(conv_id, reason="seeded_case")
         created.append(spec.case_key)
     return created

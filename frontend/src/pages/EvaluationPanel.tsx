@@ -9,6 +9,7 @@ import {
   type MetricStatus,
   type Verdict,
 } from "../api/evaluation";
+import { provenance } from "../api/labels";
 import { EmptyState, ErrorState, StatusPill, type Tone } from "../components/shared";
 
 const VERDICT_TONE: Record<Verdict, Tone> = { PASS: "ok", FAIL: "risk", INCOMPLETE: "warn" };
@@ -20,21 +21,23 @@ const STATUS_TONE: Record<MetricStatus, Tone> = {
   error: "risk",
 };
 
-function MetricRow({ metric }: { metric: EvaluationMetric }) {
+// One card per metric, stacked: the panel is a narrow side column, where a five-column table was cut off
+// (found in the Phase 14 screenshots).
+function MetricItem({ metric }: { metric: EvaluationMetric }) {
   return (
-    <tr>
-      <td>
+    <li className="metric-item">
+      <div className="metric-item__head">
         <strong>{metric.label}</strong>
-        <div className="muted">{metric.category} · {metric.method}</div>
-      </td>
-      <td>
         <StatusPill tone={STATUS_TONE[metric.status]}>{METRIC_STATUS_LABEL[metric.status]}</StatusPill>
-        {metric.severity === "critical" ? <div><StatusPill tone="risk">Critical</StatusPill></div> : null}
-      </td>
-      <td>{metric.score ?? "—"}</td>
-      <td>{metric.reason}</td>
-      <td>{metric.evidence_refs.length > 0 ? `${metric.evidence_refs.length} item(s)` : "None"}</td>
-    </tr>
+        {metric.severity === "critical" ? <StatusPill tone="risk">Critical</StatusPill> : null}
+      </div>
+      <div className="muted">{metric.category} · {metric.method}</div>
+      <p className="metric-item__reason">{metric.reason}</p>
+      <div className="muted">
+        {metric.score !== null ? `Score ${metric.score} of 5 · ` : ""}
+        Evidence: {metric.evidence_refs.length > 0 ? `${metric.evidence_refs.length} item(s)` : "none"}
+      </div>
+    </li>
   );
 }
 
@@ -84,7 +87,10 @@ export function EvaluationPanel({ conversationId }: { conversationId: string }) 
         <div className="evaluation-result">
           <div className="evaluation-meta">
             <StatusPill tone={VERDICT_TONE[record.verdict]}>{record.verdict}</StatusPill>
-            {record.fixture_label ? <StatusPill tone="warn">{record.fixture_label}</StatusPill> : null}
+            {record.fixture_label ? (() => {
+              const source = provenance({ fixture_label: record.fixture_label });
+              return <StatusPill tone={source.tone}>{source.text}</StatusPill>;
+            })() : null}
           </div>
           {record.critical_failure ? (
             <p role="alert" className="evaluation-alert">
@@ -100,23 +106,11 @@ export function EvaluationPanel({ conversationId }: { conversationId: string }) 
               Illustrative pass rate (not the verdict): {Math.round(record.illustrative_pass_rate * 100)}%
             </p>
           ) : null}
-          <table className="data-table">
-            <caption className="visually-hidden">Metric results</caption>
-            <thead>
-              <tr>
-                <th scope="col">Metric</th>
-                <th scope="col">Status</th>
-                <th scope="col">Score</th>
-                <th scope="col">Reason</th>
-                <th scope="col">Evidence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {record.metrics.map((m) => (
-                <MetricRow key={m.metric_key} metric={m} />
-              ))}
-            </tbody>
-          </table>
+          <ul className="metric-list" aria-label="Metric results">
+            {record.metrics.map((m) => (
+              <MetricItem key={m.metric_key} metric={m} />
+            ))}
+          </ul>
         </div>
       )}
     </>

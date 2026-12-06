@@ -2,16 +2,18 @@
 
 AgentIQ is a locally runnable platform for testing, evaluating and reviewing AI agents. The worked example is a consumer-banking assistant that uses deterministic bank tools, requires explicit customer approval before any money moves, and records every step for audit.
 
-**Status:** Phases 0–6 are built. The live-model checks are partly complete, and Phases 7–14 have not started. See [Implementation status](docs/IMPLEMENTATION_STATUS.md) for the evidence and [Decisions](docs/DECISIONS.md) for the design choices.
+**Status:** all 15 phases (0–14) are built and all seven screens work, offline and with a live model. A few checks that need the live model are still open (see [Known limitations](#known-limitations)). The [Phase tracker](docs/PHASE_TRACKER.md) has the task-by-task state, [Implementation status](docs/IMPLEMENTATION_STATUS.md) the evidence and [Decisions](docs/DECISIONS.md) the design choices.
 
 ## Contents
 
 - [Features](#features)
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
-- [Configuration (optional live model)](#configuration-optional-live-model)
+- [Configuration](#configuration)
 - [Running the application](#running-the-application)
+- [Offline and live mode](#offline-and-live-mode)
 - [Testing](#testing)
+- [Troubleshooting](#troubleshooting)
 - [Repository layout](#repository-layout)
 - [Documentation](#documentation)
 - [Known limitations](#known-limitations)
@@ -21,37 +23,63 @@ AgentIQ is a locally runnable platform for testing, evaluating and reviewing AI 
 
 | Screen | Description |
 |---|---|
-| Banking Agent | Conversational assistant backed by deterministic bank tools. Payments and transfers execute only after an explicit yes/no approval from the customer. |
-| Trace & Evaluation | Ordered trace of every conversation step, including tool calls, guard decisions and state changes. Runs an eight-metric evaluation with a verdict and cited evidence. |
-| Annotation & Gold | Human review of completed conversations: ratings, error labels, comments, saved drafts and submission. Three illustrative cases are seeded. |
-| Test Agent Studio, Live Testing, Pre-production, Production Monitoring | Planned screens. Each shows the phase that will build it. |
+| 1 Banking Agent | Chat with the banking assistant. It answers from deterministic bank tools; a payment or transfer is shown in an approval panel (amount, from, to, expiry) and runs only after the customer says yes. "End conversation" closes it for review. |
+| 2 Trace & Evaluation | Every step of a conversation in order: messages, model calls, tool attempts and outcomes, guard decisions and state changes. Runs an eight-metric evaluation (rules plus a model judge) with a verdict and cited evidence. Each conversation is tagged with its source. |
+| 3 Annotation & Gold | Human review of completed conversations: ratings, error labels, comments, saved drafts with revisions, submission and approval. Approved reviews become append-only, versioned gold records with filters, JSONL export and a calibration view. |
+| 4 Test Agent Studio | Configurable test customers (persona, objective, known facts, behaviours, difficulty, limits). Saves are versioned; presets, duplicate, a preview of the exact instructions and a live sample first message. |
+| 5 Live Testing | A test customer and the banking assistant talk to each other: watch each turn and tool step, stop a run, run a small batch (up to 5, 2 at a time) within a daily budget. Each run is saved, traced, evaluated and linked to review. An offline replay mode, clearly labelled, works without a key. |
+| 6 Pre-production | Is an assistant version ready to release? A readiness verdict (Ready, Needs review, Insufficient evidence or Not ready) with its reasons, a version comparison on the eight metrics, results by scenario, and failures that open their trace and review. Uses an illustrative dataset of 320 scripted conversations, labelled everywhere; live test runs appear as a separate source. |
+| 7 Production Monitoring | Does quality hold up after release? The last 7 or 14 days against the first two weeks: a trend line with healthy and hard limits, the change in each customer cohort and scenario, and alerts that say what dropped, since when, where and what to check next. Uses 30 days of simulated production (385 scripted conversations with planned changes), labelled everywhere. |
+
+The sidebar's **Reset demo data…** button deletes all stored data, after a confirmation, and starts the demo again from the fixtures.
 
 ## Prerequisites
 
-- Python 3.11 or later (developed on 3.12.2)
-- Node.js 22.12 or later (developed on 22.11.0; Vite prints a warning below 22.12, but builds and tests run)
-- Commands below are for Windows PowerShell. On macOS or Linux, use the same commands without `.ps1`.
+- **Python 3.11 or later** (developed on 3.12)
+- **Node.js 22.12 or later** (developed on 22.11; Vite prints a warning below 22.12, but everything builds and the tests pass)
+- **Git**
+- About 1 GB of disk for packages and the Playwright browser
+- Optional: a Google AI Studio API key for the live model ([Configuration](#configuration))
+
+Commands below are for Windows PowerShell, run from the repository root. On macOS or Linux, use `source .venv/bin/activate` instead of `.\.venv\Scripts\Activate.ps1`, forward slashes in paths, and `export NAME=value` instead of `$env:NAME = "value"`.
 
 ## Installation
 
 ```powershell
-# Backend
+# Backend: virtual environment and packages
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r backend\requirements-dev.txt
 
-# Frontend
+# Frontend: packages and the browser used by the end-to-end tests
 cd frontend
 npm ci
 npx playwright install chromium
 cd ..
+
+# Settings (as copied, the app runs offline)
+Copy-Item .env.example .env
 ```
 
-## Configuration (optional live model)
+There is no separate migrate or seed step:
 
-The application runs without a model key. In that case the assistant reports that the model is not configured, and evaluations finish as INCOMPLETE because the judge is unavailable.
+- **Migrations** (`backend/app/storage/migrations/0001`–`0011`) run every time the backend starts. They only move forward and are recorded in the `schema_migrations` table. The database file is created on first start.
+- **Seed data** is created on first use: the three review cases when Tab 3 first opens, the pre-production dataset when Tab 6 first opens, and the simulated production dataset when Tab 7 first opens (each takes a few seconds once). The bank fixtures are copied fresh for every conversation. To seed in advance, with the backend running: `Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/review/seed`, then the same for `/api/analytics/preprod/seed` and `/api/analytics/production/seed`.
 
-To enable the live model, copy `.env.example` to `.env` in the repository root and set:
+## Configuration
+
+Settings are read from environment variables, then from `.env` in the repository root (a real environment variable wins). `.env` is git-ignored; never commit it.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DATABASE_PATH` | `data/agentiq.db` | SQLite file. A relative path is resolved from the repository root. |
+| `LLM_PROVIDER` | (none) | `gemini` is the only provider implemented. |
+| `LLM_MODEL` | (none) | Model ID; the project uses `gemini-3.5-flash-lite`. |
+| `LLM_API_KEY` | (none) | API key. Blank means offline. The key stays on the server: no endpoint returns it and traces redact it. |
+| `LLM_OFFLINE` | (off) | `1` runs offline even when `.env` holds a key. Use it for the browser tests. |
+| `AGENTIQ_API_URL` | `http://127.0.0.1:8000` | Frontend only: where the development server sends `/api` requests. |
+
+To turn on the live model, put a key from Google AI Studio in `.env`:
 
 ```text
 LLM_PROVIDER=gemini
@@ -59,73 +87,127 @@ LLM_MODEL=gemini-3.5-flash-lite
 LLM_API_KEY=your-key-here
 ```
 
-`.env` is git-ignored. The API key is never returned by any endpoint. The backend reads `.env` at startup, so restart it after editing the file.
+Restart the backend after editing `.env`; it reads the file at startup. The header then shows the model on Tabs 1, 4 and 5.
+
+### Ports
+
+| Service | Address |
+|---|---|
+| Backend API (FastAPI) | <http://127.0.0.1:8000> (health check: `/api/health`) |
+| Frontend (Vite development server) | <http://127.0.0.1:5173>; it forwards `/api` to the backend |
 
 ## Running the application
 
 Run these in two terminals from the repository root:
 
 ```powershell
-# Terminal 1: backend (applies database migrations on start)
+# Terminal 1: backend
 .\.venv\Scripts\Activate.ps1
 python -m uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 8000
 
-# Terminal 2: frontend (proxies /api to port 8000)
+# Terminal 2: frontend
 cd frontend
-npm run dev
+npm run dev -- --host 127.0.0.1
 ```
 
-Open <http://127.0.0.1:5173>. The header shows `API: ok` when the backend is reachable.
+Open <http://127.0.0.1:5173>. The header shows `API: ok` when the backend is reachable. For a guided tour of all seven tabs, follow the [demo script](docs/DEMO_SCRIPT.md).
+
+## Offline and live mode
+
+| | Offline (no key) | Live (key configured) |
+|---|---|---|
+| Tab 1 chat | Start is disabled; the page says a live model is needed | The assistant answers with the live model |
+| Tab 2 trace and evaluation | Works on every stored conversation. Rule metrics are scored; the four judged metrics are "unavailable", so verdicts are FAIL or INCOMPLETE, never PASS | The judge scores the semantic metrics |
+| Tab 3 review and gold | Works fully | Works fully |
+| Tab 4 test customers | Works; the sample first message needs the live model | Works fully |
+| Tab 5 runs | Offline replay of a fixed script for the two card-payment scenarios, labelled as such | Live agent-to-agent runs within the daily budget |
+| Tabs 6 and 7 dashboards | Work fully on the illustrative datasets | Live test runs also appear as their own source in Tab 6 |
+
+Every screen labels where its data comes from: live chat, live test run, offline replay, illustrative seeded or historical flawed trace. Nothing offline is presented as a live result.
 
 ## Testing
 
 ```powershell
-# Backend (repository root, virtual environment active).
-# Uses scripted doubles, so it makes no key or model calls.
+# Backend unit and integration tests (repository root, virtual environment active).
+# They use scripted model doubles: no key and no model calls.
 python -m pytest
 
-# Frontend (from frontend/)
+# Frontend checks (from frontend/)
 npm run typecheck
 npm run lint
 npx vitest run
 npm run build
+```
 
-# End-to-end browser tests (backend must be running on port 8000)
+End-to-end browser tests run against a real backend in offline mode, on a scratch database so your demo data is untouched:
+
+```powershell
+# Terminal 1 (repository root): offline backend on a scratch database
+.\.venv\Scripts\Activate.ps1
+$env:LLM_OFFLINE = "1"
+$env:DATABASE_PATH = "data/e2e.db"
+python -m uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 8000
+
+# Terminal 2 (frontend/): starts the development server itself if it is not running
 npx playwright test
 ```
 
-Live checks (a real model conversation, a payment approval and the live judge) are not part of these commands. They require a key and are recorded as partial or blocked in the status log.
+The browser tests run on two viewports (1440 and 1280 px wide). Delete `data/e2e.db` to start them from an empty database again. Live checks (a real chat, a payment approval, the live judge, live agent-to-agent runs) are not part of these commands: they need a key and spend model quota. Their results are recorded in the status log.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| The header shows the API as unreachable, or a page says "Could not reach the API" | Start the backend (Terminal 1) and check <http://127.0.0.1:8000/api/health>. Then use the page's **Try again** button. |
+| `Activate.ps1 cannot be loaded because running scripts is disabled` | Run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` in that terminal, or call `.\.venv\Scripts\python.exe` directly instead of activating. |
+| `Port 5173 is in use` or the backend cannot bind port 8000 | Another copy is running. Stop it, or find it with `Get-NetTCPConnection -LocalPort 8000 -State Listen` and stop that process. |
+| Vite warns about the Node.js version | Node 22.12 or later removes the warning; 22.11 works. |
+| Tab 1 says no live model is configured although `.env` has a key | Restart the backend; check that provider, model and key are all set and that `LLM_OFFLINE` is not set in that terminal. |
+| A reply fails with `PROVIDER_RATE_LIMITED` | The model's daily free quota is used up. Wait for the reset, or use offline mode. `PROVIDER_UNAVAILABLE` usually means a wrong key or no network. |
+| Tabs 6 or 7 take several seconds the first time | They build their illustrative dataset once (about 8–10 seconds). Later visits are fast. |
+| Browser tests call the live model or fail on Tab 1 | The backend was started with a key. Restart it with `$env:LLM_OFFLINE = "1"`. |
+| `Executable doesn't exist` from Playwright | Run `npx playwright install chromium` in `frontend/`. |
+| **Reset demo data** says runs are still active | Wait for the test runs to finish, or stop them in Tab 5, then reset. |
+| You want a completely fresh database | Stop the backend and delete `data/agentiq.db` (and its `-wal` and `-shm` files), or use **Reset demo data…** in the sidebar. |
 
 ## Repository layout
 
 ```text
-backend/app/agents/         Agent loop, provider interface, Gemini adapter, tool declarations
-backend/app/domain/         Deterministic bank data, tools, money handling, consent (P-001)
+backend/app/agents/         Agent loop, provider interface, Gemini adapter, prompt, tool declarations
+backend/app/domain/         Deterministic bank fixtures and tools, money handling, consent (policy P-001)
 backend/app/observability/  Trace recording, redaction, state diffs
 backend/app/evaluation/     Eight-metric evaluation: rules, judge, verdict
-backend/app/annotation/     Human review: seeded cases, queue, revisions
-backend/app/api/            HTTP routes for chat, trace, evaluation and review
-backend/app/storage/        SQLite connection and migrations (0001–0006)
+backend/app/annotation/     Human review: seeded cases, queue, revisions, gold records and calibration
+backend/app/test_agent/     Test customer configurations, versions, presets and runtime
+backend/app/test_runs/      Agent-to-agent runs: orchestrator, budgets, stop, stored live events
+backend/app/analytics/      Illustrative datasets, readiness and monitoring
+backend/app/api/            HTTP routes
+backend/app/storage/        SQLite connection (WAL mode), migrations 0001–0011, demo reset
 backend/tests/              pytest unit and integration tests
 frontend/src/               React and TypeScript application
 frontend/e2e/               Playwright browser tests
-docs/                       Plan, status and decisions
-artifacts/                  Screenshots and test logs, cited as evidence in the status log
+docs/                       Plan, tracker, status, decisions, data dictionary, demo script
+artifacts/screenshots/      Screenshots cited as evidence in the status log
 ```
 
 ## Documentation
 
+- [Demo script](docs/DEMO_SCRIPT.md): a guided tour of the seven tabs
+- [Data dictionary](docs/DATA_DICTIONARY.md): every table, field and code
+- [Phase tracker](docs/PHASE_TRACKER.md): one-page status of every phase
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
-- [Implementation status](docs/IMPLEMENTATION_STATUS.md)
+- [Implementation status](docs/IMPLEMENTATION_STATUS.md): evidence, test counts and measurements
 - [Decisions and assumptions](docs/DECISIONS.md)
 
 ## Known limitations
 
-- **Live model:** one live balance question has run end to end. A live payment approval and the live judge have not yet been run.
-- **Browser tests:** the trace and review screens have no browser tests yet. The shell's browser tests were last run after Phase 3.
-- **Review:** a single reviewer identity. No gold dataset, export or calibration yet (Phase 7).
-- **Not yet built:** Test Agent Studio, live agent-to-agent testing, pre-production readiness and production monitoring (Phases 8–11).
-- **Seeded review cases:** the three cases are generated with the offline scripted model and labelled as such. They are not live runs.
+- **Live model:** the project uses `gemini-3.5-flash-lite`, on which a full live payment with approval, the live judge and live agent-to-agent runs passed (2026-12-05 and 2026-12-06). Free-tier daily quotas are small; when one runs out, replies fail and the trace shows `PROVIDER_RATE_LIMITED`. No token streaming: a reply appears whole, with a "replying" status meanwhile.
+- **Still to check with the live model:** the five main flows end to end with 4–5 exchanges each, an opt-in live smoke test, and that prompt 1.1 states payment details once rather than twice. The browser tests cover everything else offline; a Tab 1 chat cannot run offline.
+- **Review:** a single reviewer identity, who approves their own reviews (labelled as a simplified workflow). Calibration shows N/A until evaluated conversations are approved, and no seeded case is in the holdout split.
+- **Live testing budget:** at most 20 live runs per UTC day, 5 per batch, 2 at a time, 40 model calls and 8 minutes per run. Offline replay covers only the two card-payment scenarios and has no judge, so its runs are evaluated as INCOMPLETE.
+- **Dashboard data:** pre-production (320 conversations) and production (30 simulated days, 385 conversations) are scripted and illustrative, with faults planted on purpose; they are labelled on every screen. Thresholds are demo values, not a bank's release criteria. Alerts describe what was observed and suggest checks; they do not identify causes, and nothing is rolled back automatically.
+- **Seeded review cases:** the three cases are generated by an offline script and labelled as such. They are not live runs.
+- **Scale:** built and measured for demo scale (about 700 conversations: API responses 6–121 ms). There is no authentication; run it locally only.
 
 ## License
 

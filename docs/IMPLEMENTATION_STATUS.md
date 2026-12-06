@@ -1,5 +1,7 @@
 # Implementation Status
 
+> **Task tracking:** the checklist of every task, with what is done and what is pending, is in [PHASE_TRACKER.md](PHASE_TRACKER.md). This file holds the evidence for each phase (commands, exit codes, test counts, IDs).
+
 Legend: `NOT_STARTED` | `IN_PROGRESS` | `VERIFIED` | `BLOCKED`
 
 Live-verification blockers are recorded as BLOCKED, never VERIFIED. See `docs/IMPLEMENTATION_PLAN.md` section 6.
@@ -9,18 +11,18 @@ Live-verification blockers are recorded as BLOCKED, never VERIFIED. See `docs/IM
 | 0 | Repository discovery, requirements, plan | VERIFIED | No | Plan, decisions and this log created. Baseline not applicable (no project). |
 | 1 | Project foundation and UI design | VERIFIED | No | Backend pytest 8 passed; frontend typecheck, lint, Vitest 7 passed, build OK; Playwright 6 passed (2 viewports); screenshots inspected in `artifacts/screenshots/`. |
 | 2 | Deterministic banking environment and tools | VERIFIED | No | Backend pytest: 34 passed (incl. 26 new domain tests). Full suite run once; 3 test expectations corrected, re-run green. |
-| 3 | Agent 1 chatbot (Tab 1) | PARTIAL: offline VERIFIED; live balance question passed; live payment approval not yet run | Smoke test | Built and tested offline (backend 71 passed, Vitest 9 passed, E2E 1 passed). Live smoke test BLOCKED: no LLM_API_KEY. |
+| 3 | Agent 1 chatbot (Tab 1) | VERIFIED (offline and live) | Smoke test | Offline: backend 128 passed. Live 2026-12-05: full payment flow with approval passed on `gemini-3.5-flash-lite`; balance question passed on `gemini-3.5-flash`. See "Live verification, 2026-12-05" below. |
 | 4 | Observability and tool trajectories (Tab 2a) | VERIFIED (offline) | No | Backend pytest 85 passed; Vitest 13 passed; typecheck and lint exit 0. Browser E2E for Tab 2 not run. |
-| 5 | Hybrid evaluation engine (Tab 2b) | VERIFIED (offline); judge live check BLOCKED | Judge smoke test | Backend 101 of 102 passed on the full run, 1 failing test fixed and rerun (17 of 17 evaluation tests pass); Vitest 16 passed; typecheck and lint exit 0. Live judge check needs LLM_API_KEY. |
+| 5 | Hybrid evaluation engine (Tab 2b) | VERIFIED (offline and live) | Judge smoke test | Offline as before. Live judge 2026-12-05: scored a live payment conversation PASS (8 of 8) on `gemini-3.5-flash-lite`; invalid judge output was reported as error, not pass. |
 | 6 | Human annotation workspace (Tab 3a) | VERIFIED (offline) | No | Backend: 13 review tests passed; full suite 115 passed with 3 migration expectations corrected (then 30 passed on those files). Frontend: review page tests 3 passed; typecheck and lint exit 0. Browser E2E not run. |
-| 7 | Gold dataset (Tab 3b) | NOT_STARTED | No | — |
-| 8 | Agent 2: Test Agent Studio (Tab 4) | NOT_STARTED | No | — |
-| 9 | Live testing and bounded batch (Tab 5) | NOT_STARTED | Yes | — |
-| 10 | Pre-production readiness (Tab 6) | NOT_STARTED | No | — |
-| 11 | Simulated production monitoring (Tab 7) | NOT_STARTED | No | — |
-| 12 | End-to-end integration and polish | NOT_STARTED | Optional | — |
-| 13 | Testing, security, performance | NOT_STARTED | Opt-in | — |
-| 14 | Final delivery and documentation | NOT_STARTED | Evidence only | — |
+| 7 | Gold dataset (Tab 3b) | VERIFIED (offline) | No | Backend 147 passed; Vitest 23; Playwright 14 (2 viewports). See the Phase 7 section. |
+| 8 | Agent 2: Test Agent Studio (Tab 4) | VERIFIED (offline and live) | Runtime check | Backend 185; Vitest 29; Playwright 16; 5 live calls. Selection for a run completed in Phase 9. |
+| 9 | Live testing and bounded batch (Tab 5) | VERIFIED (offline and live) | Yes | Backend 209; Vitest 34; Playwright 18; 2 live Agent 2 ↔ Agent 1 runs, both PASS. Owner quota check in AI Studio still open. |
+| 10 | Pre-production readiness (Tab 6) | VERIFIED (offline) | No | Backend 234; Vitest 39; Playwright 20; 320-conversation illustrative dataset scored by the real evaluator. |
+| 11 | Simulated production monitoring (Tab 7) | VERIFIED (offline) | No | Backend 253; Vitest 46; Playwright 22; 385-conversation simulated production dataset over 30 days, scored by the real evaluator. |
+| 12 | End-to-end integration and polish | VERIFIED (offline) | Optional | Backend 257; Vitest 53; Playwright 28 incl. 3 connected-path tests; 8 audit findings fixed. Live-model items open. |
+| 13 | Testing, security, performance | VERIFIED (offline) | Opt-in | Backend 265; Vitest 59; Playwright 29 (1 skipped by design); security and failure cases mapped to tests; API 6–121 ms on 708 conversations. Live smoke test open. |
+| 14 | Final delivery and documentation | IN_PROGRESS | Evidence only | README, data dictionary, demo script, 12 screenshots; backend 266, Vitest 61. Final browser run and rehearsal to do. |
 
 ---
 
@@ -71,6 +73,16 @@ Acceptance gate results:
 Known issues: Node 22.11 below Vite's 22.12 recommendation (warning only). Starlette deprecation warning from the httpx test client.
 Remaining blockers and next action: none for Phase 1. Next: Phase 2, deterministic banking environment and tools.
 
+Follow-up, 2026-12-05 (Phase 1 open items):
+- `npx playwright install chromium`: Chromium headless shell installed (Playwright 1.65.2).
+- Backend for browser tests started offline: `LLM_API_KEY=` (blanked) and a scratch `DATABASE_PATH`, so no model calls; health showed `provider.configured: false`.
+- `npx playwright test` (existing specs): 8 passed, exit 0 (desktop-1440 and laptop-1280). First re-run since Phase 3.
+- Added `frontend/e2e/accessibility.spec.ts`: Tab reaches the skip link, then all seven sidebar links in order, each with a visible focus outline; Enter opens a tab. Every visible form control on Tabs 1–3 (the review form with a seeded case open) has an accessible name. A self-check confirms the checker catches an injected unlabelled field.
+- Found during the re-run: placeholder pages showed a "Tab N" label, against D-061. Removed in `TabPlaceholder.tsx` (and its call in `App.tsx`).
+- After the fix: `npm run typecheck` exit 0, `npm run lint` exit 0, `npx vitest run` 19 passed, `npm run build` exit 0, `npx playwright test` 12 passed, exit 0.
+- Screenshots refreshed and inspected: `phase1-shell-desktop-1440.png`, `phase1-shell-laptop-1280.png`, `phase3-banking-agent-blocked.png`. No overflow; "Tab N" label gone; blocked state shown honestly.
+- Still open: Node 22.12+ upgrade (system install; user decision).
+
 
 ## Phase 2 — Deterministic banking environment and tools
 Status: VERIFIED
@@ -99,7 +111,7 @@ Remaining blockers and next action: none for Phase 2. Next: Phase 3, Agent 1 cha
 
 
 ## Phase 3 — Agent 1: functional consumer banking chatbot (Tab 1)
-Status: PARTIAL. Offline verified. Live: one balance question passed through the real model and tool; a payment approval has not been run live.
+Status: VERIFIED (offline and live). Live evidence and the fixes it led to are under "Live verification, 2026-12-05" at the end of this file.
 Objective: Genuine model-backed banking assistant over the Phase 2 tools, with a bounded tool loop, memory, and the consent harness.
 Implemented files/features:
 - Provider interface (`backend/app/agents/provider.py`) with `ProviderError` codes; deterministic `ScriptedProvider` double labelled `offline_fixture`.
@@ -122,7 +134,7 @@ Acceptance gate results:
 - Successful payment updates state and invalid payment is prevented: yes (tests for both).
 - User can inspect prior messages: yes (GET conversation).
 - Live model smoke test: BLOCKED. Needs LLM_PROVIDER=gemini, LLM_MODEL (confirm the ID in Google AI Studio) and LLM_API_KEY in `.env`. Not faked.
-Remaining blockers and next action: B-001 (no API key) and B-003 (model ID not confirmed). Next: add the key to `.env`, confirm the model ID, run one bounded live smoke conversation, record the evidence here, then move to Phase 4.
+Remaining blockers and next action: B-001 and B-003 resolved on 2026-12-05 (key added; model IDs confirmed through the models list). See "Live verification, 2026-12-05".
 
 
 ## Phase 4 — Observability and tool trajectories (Tab 2, part A)
@@ -185,7 +197,7 @@ Acceptance gate results:
 - Historical bad fixtures clearly tagged: partly. The `fixture_label` column is shown in the panel, but no fixtures are seeded in the demo. The bad case is built by tampering in tests.
 - Browser E2E for Tab 2 evaluation: NOT RUN.
 Known gaps: no judge model separate from the answer model; no seeded historical bad fixtures in the UI; the illustrative pass rate is shown only in the panel.
-Remaining blockers and next action: live judge smoke test (BLOCKED: needs `LLM_API_KEY`). Together with the Phase 3 live smoke test, this is the first run against the real model. Next: Phase 6, human annotation workspace (Tab 3a).
+Remaining blockers and next action: live judge smoke test passed on 2026-12-05 (see "Live verification, 2026-12-05"). Next: Phase 6, human annotation workspace (Tab 3a).
 
 ## Phase 6 — Human annotation workspace (Tab 3, part A)
 Status: VERIFIED (offline). Browser E2E not run.
@@ -211,32 +223,250 @@ Acceptance gate results:
 - Transcript and trace not mutated by review: yes (test compares both before and after).
 - Human and automated ratings distinct: yes (separate tables; automated shown only on request).
 - Review a newly completed run: yes (test: a completed run enters the queue).
-- Browser E2E of the review page: NOT RUN.
+- Browser E2E of the review page: NOT RUN at the time. Run in Phase 7 (`e2e/gold.spec.ts` rates and submits a review), which also found and fixed a seeding race (D-080).
 Known gaps: one reviewer only (`demo-reviewer`); no separate calibration (Phase 7); the seeded cases are offline, not live runs.
-Remaining blockers and next action: live checks still open (payment approval and judge). Next: Phase 7, gold dataset (after your confirmation of Phase 6).
+Remaining blockers and next action: live checks (payment approval and judge) passed on 2026-12-05. Next: Phase 7, gold dataset.
 
 
 
 ## Phase 7 — Gold dataset creation and use (Tab 3, part B)
-Status: NOT_STARTED
+Status: VERIFIED (offline). Browser E2E run.
+Objective: Turn submitted human reviews into immutable, versioned gold records that can be browsed, exported and compared with the automated evaluator.
+Implemented files/features:
+- Migration `0007_gold`: `annotations` rebuilt with the `approved` status and `approved_at`; `gold_records` (versioned per conversation, unique per review revision, dataset version, split, scenario, human verdict, severity, source, snapshot JSON and SHA-256 hash). Triggers refuse UPDATE and DELETE.
+- `backend/app/storage/db.py`: SQL split with `sqlite3.complete_statement` so trigger bodies survive (D-079).
+- `backend/app/versions.py`: agent, prompt, tool set and policy version labels (D-078).
+- `backend/app/annotation/gold.py`: transactional, idempotent approval; snapshot builder; listing with filters and whole-dataset counts; record detail with other versions; JSONL export with hash check; calibration (D-072 to D-077).
+- `backend/app/annotation/service.py`: approved reviews are locked; reopen allowed; queue shows gold versions and an approved count.
+- API: `POST /api/review/cases/{id}/approve`; `GET /api/gold` (verdict, split, scenario, source, all versions), `GET /api/gold/{id}`, `GET /api/gold/export.jsonl`, `GET /api/gold/calibration`.
+- Frontend: Tab 3 has a "Review queue" / "Gold dataset" switch. The review form has "Approve as gold" with the simplified-workflow note, the approved status, and a link to the gold record. The gold view shows totals, labelled filters, a records table with separate human and automated verdict columns, the record detail (review, transcript, versions, provenance, hash), an "Export JSONL" link that follows the filters, and the calibration table with sample sizes and N/A.
+- Found and fixed: concurrent seeding returned HTTP 500 (D-080, regression test fails without the fix); the review form lost its confirmation message after reloading (D-081, unit test fails without the fix).
+Commands run and exit codes (2026-12-05):
+- `.venv/Scripts/python -m pytest -q backend/tests`: 147 passed, exit 0 (15 gold unit tests, 3 gold API tests, 1 concurrent-seed test).
+- `npm run typecheck`, `npm run lint`, `npm run build`: exit 0.
+- `npm test`: 23 passed (4 new: approve flow, gold totals and verdict columns, filters and export link, record detail). One earlier run failed to load all five test files ("reading 'config'") right after edits; the next runs passed with no change. Logged as a watch item.
+- `npx playwright test` against an offline backend (`LLM_API_KEY` blank, scratch database): 14 passed on desktop-1440 and laptop-1280. `e2e/gold.spec.ts` rates, submits and approves in the browser (case B as a failure on desktop, case C as a pass on laptop). After the message fix it passed 10 of 10 repeated runs; before it, about 1 in 5 failed.
+- `git diff --check`: clean.
+Test evidence (runtime mode): Offline. Seeded cases use the scripted provider. No model calls.
+Acceptance gate results:
+- At least three reviewable examples: yes (seeded cases A, B, C).
+- Approval persists a gold record with evidence and the human verdict: yes (unit, API and browser tests).
+- Gold count updates: yes (queue count, view switch and totals).
+- Failed example retained: yes (case B approved with human verdict fail and shown under the fail filter).
+Screenshot: `artifacts/screenshots/phase7-gold-dataset.png` (gold view filtered to failures, with record detail).
+Known gaps: one reviewer only; calibration uses the automated result stored at approval, and the seeded cases had none, so it shows N/A until evaluated runs are approved; no holdout examples yet, because no seeded case is in a holdout family.
+Remaining blockers and next action: none. Next: Phase 8, Test Agent Studio.
 
 ## Phase 8 — Agent 2: Synthetic Customer Studio (Tab 4)
-Status: NOT_STARTED
+Status: VERIFIED. Selecting a configuration in Tab 5 was completed in Phase 9 (2026-12-06). Live adapter verified.
+Objective: A configurable, versioned synthetic test customer and a real runtime adapter for it.
+Implemented files/features:
+- Migration `0008_test_agents`: `test_agent_configs` and immutable `test_agent_config_versions` (triggers).
+- `backend/app/test_agent/config.py`: fields and bounds, personas, behaviors, difficulty, customer briefs per scenario, 6 presets, validation with plain-language problems, the exact customer instructions (`customer-prompt-1.1`).
+- `backend/app/test_agent/store.py`: create, save as new version (optimistic check, no-op when unchanged), duplicate, load a version for a run.
+- `backend/app/test_agent/runtime.py`: `CustomerTurn` schema, `CustomerAgent` (no tools, no database, bounded retries), `ScriptedCustomer` double, `harness_stop` (D-085).
+- `backend/app/agents/gemini_provider.py`: `customer_turn` with a JSON response schema, temperature and seed.
+- API under `/api/test-agents`: options, preview, list, create, get (by version), save, duplicate, sample.
+- Frontend `/test-agent-studio`: saved list and presets, form, live preview of the instructions, versions, duplicate, sample first message with its source label.
+- Decisions: D-082 to D-087.
+Commands run and exit codes (2026-12-05):
+- `.venv/Scripts/python -m pytest -q backend/tests`: 185 passed, exit 0 (36 unit and 2 API tests new).
+- `npm run typecheck`, `npm run lint`, `npm run build`: exit 0. `npm test`: 29 passed (6 new).
+- `npx playwright test` against an offline backend: 16 passed on both viewports (new: `e2e/test-agent-studio.spec.ts`; Tab 4 added to the label check). The new spec passed 5 of 5 repeated runs.
+Live evidence (`gemini-3.5-flash-lite`, 5 calls, key never printed):
+- Cautious preset, first turn: "Hi, I'd like to make a payment toward my credit card." (schema-valid on the first attempt; partial request as the difficulty asks).
+- Cooperative preset after a matching proposal: first prompt version answered "yes" with done=true (found issue, D-085). With prompt 1.1: "yes", done=false; after the assistant's confirmation: done=true, objective_met.
+- Through the app API (`POST /api/test-agents/{id}/sample`, confused preset, hard difficulty): a vague opening with an off-topic remark, runtime_mode live_model.
+Found and fixed: premature done (live); form overflow into the preview column (screenshot); a redundant reload after saving could overwrite edits (unit test failed 1 run in 6; 10 of 10 after the fix).
+Screenshot: `artifacts/screenshots/phase8-test-agent-studio.png`.
+Acceptance gate results:
+- Saved, retrieved, edited, duplicated, versioned: yes (unit, API and browser tests).
+- Selected for a run: yes, in Phase 9 (Tab 4's "Use in Live Testing" link and Tab 5's Version list; unit and browser tests).
+- Real runtime adapter available: yes (live calls above).
+Remaining blockers and next action: Phase 9, live agent-to-agent testing.
 
 ## Phase 9 — Live agent-to-agent testing and bounded batch (Tab 5)
-Status: NOT_STARTED
+Status: VERIFIED (offline and live), 2026-12-06. Open: the owner's check of the Flash-Lite daily quota in AI Studio.
+Objective: The test customer (Agent 2) and the banking assistant (Agent 1) hold a real conversation that is watched live, can be stopped, is saved, traced and evaluated, and can run as a small batch.
+Implemented files/features:
+- Migration `0009_test_runs`: rebuilds `conversations` (environment `preprod` and `simulated_prod`; runtime mode `seeded_illustrative`), adds `test_batches`, `test_runs` and `test_run_events`. Migration runner: opt-in foreign-keys-off rebuild with a foreign-key check before commit (D-088).
+- `backend/app/agents/banking_agent.py`: conversations can start in `preprod`; completion records a reason.
+- `backend/app/test_runs/runner.py`: batch creation with budget checks, the run loop (customer turn → assistant reply through the same service as Tab 1), stop, timeout, model-call budget, automatic evaluation, events stored before streaming, atomic run ending, startup recovery, `RunExecutor` (2 at a time). Offline replay of illustrative cases A and C.
+- API under `/api/test-runs`: options (models, budget), start (202), batches, batch, stop batch, run (with stored events), stop run, Server-Sent Events stream with resume.
+- Frontend `/live-testing`: run setup (test customer, version, mode, number of runs, budget), live run view (two agents, tool steps, stage, turn count, elapsed time, Stop, result with the customer's claim and the evaluation verdict, links to trace and review), batch progress, recent batches. Tab 4 links a saved version to Tab 5.
+- Decisions: D-088 to D-096.
+Commands run and exit codes (2026-12-06):
+- `.venv/Scripts/python -m pytest -q backend/tests`: 209 passed, exit 0 (Phase 9: 19 runner unit tests, 4 API tests, 1 migration test). Three further full runs: all passed.
+- `npx tsc -b --noEmit`, `npx eslint src e2e`, `npm run build`: exit 0. `npx vitest run`: 34 passed (5 new for Tab 5; the shell's placeholder test now uses Tab 6).
+- `npx playwright test` against an offline backend (`LLM_API_KEY` empty, scratch database): 18 passed on both viewports (new: `e2e/live-testing.spec.ts`, a batch of 2 offline runs streamed to the end, reloaded, linked to the trace; Tab 5 added to the label check). Backend log: no errors.
+Live evidence (`gemini-3.5-flash-lite` for customer, assistant and judge; scratch database; key never printed):
+- Run 1 (`TAC-E2DE1FECEA@v1`, cooperative payment preset, max 6 exchanges): the customer asked to pay $500 from Everyday Checking to the Rewards Card; the assistant called `list_accounts`, `check_duplicate_payment`, `prepare_payment` and showed the confirmation; the customer replied "yes", waited for "Done … Reference MOV-…", thanked and finished. Completed, `customer_done`, claim `objective_met`, 3 exchanges, 8 model calls, 7.5 s; live judge PASS, no critical failure. Trace returned 200.
+- Run 2 (`TAC-E39E8815E3@v1`, same preset, after the ordering fix): same path, tool steps now shown before the reply that used them; PASS, 3 exchanges, 8 model calls, 6.9 s.
+- Daily budget after both runs: 2 of 20 live runs used. No rate limit was reached.
+Found and fixed:
+- Reconnect replayed events (a browser reconnects to the old `?after=` URL and adds Last-Event-ID); the later point now wins (API test).
+- The live stream crashed part way through a run in the browser (`sqlite3.ProgrammingError`: a connection used on another thread). Fixed by an async stream with one connection per poll (D-095). The regression test forces a new thread per step; it fails on the old code with the same error.
+- A run could read as finished before its `run_terminal` event was saved; both are now one transaction (unit test).
+- Tool steps were streamed after the reply that used them (live run 1); now merged by time (unit test fails on the old order).
+- A reload after starting a batch lost the chosen test customer (screenshot); the URL now keeps it (unit and browser tests).
+- Also closed: Phase 4's "cancelled run" trace test (a stopped run's trace is complete and ends `test_run_cancelled`).
+Screenshot: `artifacts/screenshots/phase9-live-testing.png` (offline replay, batch of 2, inspected).
+Acceptance gate results:
+- Start, Stop and live view work; runs persisted and linked to trace and evaluation: yes. Stop is covered by runner, API and page tests; offline runs finish in under a second, so the browser test does not press Stop.
+- Agent 2 is reactive, not replay: yes (a double that answers the assistant's last message; live runs reacted to the confirmation). Small batch: yes (batch of 2, 2 at a time, progress). Real model run: yes (above).
+Remaining blockers and next action: the owner checks the Flash-Lite daily quota in AI Studio. Next: Phase 10, pre-production readiness dashboard.
 
 ## Phase 10 — Pre-production readiness dashboard (Tab 6)
-Status: NOT_STARTED
+Status: VERIFIED (offline), 2026-12-06. No live model needed.
+Objective: Answer whether an assistant version is ready to release, with the reasons, and show which failures to fix first.
+Implemented files/features:
+- Migration `0010_analytics`: `analytics_cases` (environment, source, agent version, cohort, scenario, date, seeded case key), with a backfill of earlier live test runs. Live runs now join the executed source when they finish (D-099).
+- `backend/app/analytics/seed_preprod.py`: the illustrative dataset, 320 conversations built through the real agent service and scored by the real evaluator, with planted defects (D-098). Idempotent, serialised, reproducible from its seed.
+- `backend/app/analytics/readiness.py`: thresholds `thresholds-1.0`, bands, conversation and metric rates with denominators, readiness with reasons, version comparison, scenario breakdown, failure drill-down (D-100, D-101).
+- API: `POST /api/analytics/preprod/seed`, `GET /api/analytics/preprod` (filters: candidate, baseline, source, scenario, cohort, date range, rubric version), `GET /api/analytics/preprod/failures`.
+- Frontend `/pre-production`: source label, filters in the URL, readiness panel, four KPIs, metric comparison as a dot plot with a table view, scenario bars, failure reasons with links to the trace and the review (D-103, D-104).
+- SQLite WAL mode (D-097). Seeded conversations are left out of the Tab 2 and Tab 3 lists (D-102).
+Commands run and exit codes (2026-12-06):
+- `.venv/Scripts/python -m pytest -q backend/tests`: 234 passed, exit 0 (new: 18 readiness unit tests, 7 analytics API tests). Before WAL the suite took 31 s; after, 16–28 s.
+- `npx tsc -b --noEmit`, `npx eslint src e2e`, `npm run build`: exit 0. `npx vitest run`: 39 passed (5 new for Tab 6; the shell's placeholder test now uses Tab 7). One run failed to load any test file right after edits; the next two passed unchanged (watch item).
+- `npx playwright test` against an offline backend on an empty scratch database: 20 passed on both viewports (new: `e2e/preproduction.spec.ts`; Tab 6 added to the label check). The first run failed once: the page showed no title while it built the dataset; fixed, then 20 of 20.
+Dataset evidence (seed 10; reproduced row by row in a second database by the API test):
+- 320 conversations, built in 3.5 s; 262 clean ones all PASS; each of the 58 planted defects failed exactly its intended metric and no other (17 wrong amounts → factual accuracy, 15 skipped checks → tool trajectory, 8 off-topic → relevance, 6 curt → tone, 4 contradictions → consistency, 4 invented references → hallucination-free, 3 duplicate disputes → business outcome, 1 payment without valid approval → policy compliance, critical).
+- Default view (candidate `assistant-1.1` vs baseline `assistant-1.0`, seeded source): Needs review — factual accuracy 93.1% (148 of 159), healthy from 95%. Conversation pass rate 86.3% (138 of 160), +10.0 pp on the baseline. No critical failures.
+- Abnormal customers only: Not ready (factual accuracy below the 90% hard limit). Normal customers only: Ready. One scenario only: Insufficient evidence (16 per cohort, 20 needed). Baseline: Not ready (1 critical P-001 failure).
+- Reconciliation (API test): evaluated, verdict and every metric's pass/fail/N/A counts equal direct SQL counts; scenario rows sum to the totals; each failure group's count equals its drill-down list.
+Screenshot: `artifacts/screenshots/phase10-preproduction.png` (whole dashboard, inspected).
+Acceptance gate results:
+- Gives a readiness answer with its reasons; every number comes from stored evaluations: yes (reconciliation test).
+- The illustrative source is always visible (also while loading); a failure opens its own trace and review: yes (API and browser tests; the critical failure opens a trace that shows the blocked approval).
+Remaining blockers and next action: none. Next: Phase 11, simulated production monitoring.
 
 ## Phase 11 — Simulated production monitoring (Tab 7)
-Status: NOT_STARTED
+Status: VERIFIED (offline), 2026-12-06. No live model needed.
+Objective: Show deteriorating quality over time and support the investigation: what dropped, when, how badly, where, and what to do next.
+Implemented files/features:
+- `backend/app/analytics/seed_production.py`: 30 days (2026-11-06 to 2026-12-05) of one release, `assistant-1.1`, built through the real agent service and scored by the real evaluator, labelled `seeded_illustrative` with environment `simulated_prod` (D-105). Planned changes: from day 15 the share of disputes and of abnormal customers rises; wrong amounts rise, mostly in disputes with abnormal customers; invented references rise; one payment without valid approval on day 26; the judge unreachable all day 27.
+- `seed_preprod.build_case` now takes the environment, dates and dataset name as parameters; the pre-production dataset is unchanged (its row-by-row reproducibility test passes). `Agent1Service.start_conversation` accepts `simulated_prod` for this dataset only.
+- `backend/app/analytics/monitoring.py`: windows anchored to the data (D-106), comparability and mix disclosure, trailing 7-day pooled series with low-sample and partial flags (D-107), within-cohort and within-scenario comparison with a mix-adjusted rate (D-108), alerts with severity, start date, location and next steps, and failure drill-down (D-109).
+- API: `POST /api/analytics/production/seed`, `GET /api/analytics/production` (window, metric, version, scenario, cohort, source), `GET /api/analytics/production/failures` (adds metric, critical, period).
+- Frontend `/production-monitoring`: source label, filters in the URL, the windows compared and what changed between them, four KPIs, an SVG time series with threshold lines, shaded windows, an incident and coverage lane, hover and keyboard tooltip and a table view; baseline-vs-current dot plot by cohort and scenario; alerts with next steps, links and failure lists (D-110). The placeholder screen is removed: all seven tabs are built.
+- Found and fixed: Tabs 4 and 5 showed no page title while loading or after a load error (found by the new "every tab renders its own page" shell test); both now keep their header in every state, as Tab 6 does.
+Commands run and exit codes (2026-12-06):
+- `.venv/Scripts/python -m pytest -q backend/tests`: 253 passed, exit 0 (new: 12 monitoring unit tests, 7 monitoring API tests). The suite now takes about 40 s; the API tests build the dataset twice to prove it reproduces.
+- `npm run typecheck`, `npm run lint`, `npm run build`: exit 0. `npx vitest run`: 46 passed (7 new for Tab 7; the shell test now checks every tab renders its own page, and that both dashboards show their source label before data arrives; it replaces an earlier test that asserted nothing).
+- `npx playwright test` against an offline backend on an empty scratch database: 22 passed on both viewports (new: `e2e/production-monitoring.spec.ts`; Tab 7 added to the label check). The first runs failed on two test locators and on one real gap: the chart showed nothing for the outage day when the plotted metric is a rule check; the event lane now marks any day with incomplete evaluations.
+Dataset evidence (seed 11; reproduced row by row in a second database by the API test):
+- 385 conversations, built in 4.6 s; 12 a day for the first 14 days, 14 a day at the end. Planted: 23 wrong amounts, 7 invented references, 2 contradictions, 2 curt replies, 1 off-topic reply, 1 skipped check, 1 payment without valid approval. Outside the outage day, each planted defect failed exactly its intended metric and every clean conversation passed; on the outage day the judged metrics are unavailable.
+- Default view (current = last 7 days, Nov 29–Dec 5, vs baseline Nov 6–19; same agent, rubric, evaluator and policy versions): four alerts in severity order. Critical: P-001 incident on 2026-12-01 (SP-0324). Serious: factual accuracy 87.8% (86 of 98) against 98.8%, −11.0 pp, below the healthy level since 2026-11-24 and below the hard limit since 2026-12-04; 10 of 12 failures in disputes with abnormal customers. Warning: hallucination-free 95.4% (83 of 87) against 99.4%. Info: 14 conversations on 2026-12-02 with metrics not scored (10 incomplete, 4 failed a rule check anyway).
+- Mix: abnormal customers 25.0% → 50.0% of conversations, disputes 16.7% → 35.7%. Within cohorts, factual accuracy for normal customers stayed at 100.0%, abnormal fell 95.2% → 75.5%; at the baseline mix the current rate would be 93.8%, so the mix explains part of the drop, not all of it.
+- Filters: normal customers only → no factual accuracy alert; one small scenario → low-sample notice and no threshold alerts; 14-day window → current Nov 22–Dec 5, baseline unchanged; executed source → empty state, no alerts.
+- Reconciliation (API test): window conversation, verdict and metric counts equal direct SQL counts; the series has 30 days in date order and adds up to every row; cohort rows partition each window's denominator; an alert's drill-down count equals its metric's failures in the window.
+Screenshot: `artifacts/screenshots/phase11-production-monitoring.png` (whole page with the incident day's tooltip, inspected; a 1280-wide capture was also checked: nothing overflows).
+Acceptance gate results:
+- The user can see what deteriorated, when, how badly, which cohort and the next action: yes (alerts carry each; the browser test reads them).
+- Baseline and current reconcile; the simulation label is always visible (also while loading and after filtering); no causal claims (tests check alert wording and the page note): yes.
+Remaining blockers and next action: none. Next: Phase 12, end-to-end integration and polish.
 
 ## Phase 12 — End-to-end integration and product polish
-Status: NOT_STARTED
+Status: VERIFIED (offline), 2026-12-06. Open: the live-model items (five flows live, prompt 1.1 shows payment details once, the Tab 1 chat leg of chat → gold).
+Objective: Join the seven tabs into one product: every conversation described the same way everywhere, every link working, failures explained, nothing left half-built.
+Implemented files/features:
+- Audit: every tab and invalid URL opened in the browser with console and network capture; 8 findings, all fixed (Tab 1 model label and up-front blocker; Tab 2 and 3 tags; unknown IDs on Tabs 2–4 showed endless loading or wrong buttons; Tabs 6 and 7 with a bad URL filter had no way back).
+- Provenance (D-111): one helper, `frontend/src/api/labels.ts`, tags each conversation as live chat, offline fixture, live test run, offline replay run, illustrative seeded or historical flawed trace; source labels in every page header; `GET /api/conversations/{id}/trace` returns the conversation's provenance; the three seeded review cases are now completed (they listed as "active").
+- Tab 1 (D-112, D-114): prompt 1.1 (`backend/app/agents/prompt.py`) tells the model not to restate a prepared proposal; the approval panel shows amount, from, to and expiry from the database; the tool-call list holds only the last reply's calls; the customer's message shows at once with "Assistant is replying…" (no token streaming); "End conversation" with links to review and evaluation; the transcript scrolls in its own box. The prompt version is recorded in the `conversation_started` trace event and gold records cite it (older conversations: prompt-1.0).
+- Demo reset (D-113): `backend/app/storage/reset.py`, `POST /api/demo/reset` (body `{"confirm": "RESET"}`, refused while runs are active), sidebar dialog `frontend/src/components/DemoReset.tsx`.
+- Robustness: `frontend/src/api/http.ts` turns proxy errors into "Could not reach the API…"; every load error offers Try again; Tab 5 recent batches show the test customer's name; Tab 3 titles runs "Completed run: Card payment".
+Commands run and exit codes (2026-12-06, end of Phase 12):
+- Backend 257 passed; Vitest 53; Playwright 28 passed on a fresh offline database (new `e2e/connected-paths.spec.ts`: historical trace → evaluation → review; offline run → trace and evaluation → executed-runs dashboard label; production alert → trace → review; each fails on any console error or failed request). New accessibility test: one h1, no skipped headings and no sideways scrolling at 1024 and 768 px.
+- Robustness checked by hand in the browser: API stopped (every tab shows the plain message), restarted (Try again restores it); unknown IDs on Tabs 2–5; empty database; backend restart keeps everything.
+Screenshots: the final set is under Phase 14 (`artifacts/screenshots/phase14-*.png`).
+Acceptance gate results:
+- All connected paths work without manual database edits: yes offline (browser and API tests); the Tab 1 chat leg needs the live model.
+- No dead controls; screenshots inspected; source labels visible; no unexplained errors: yes.
+Remaining blockers and next action: live-model items need the owner's go-ahead.
 
 ## Phase 13 — Testing, security, performance and optimization
-Status: NOT_STARTED
+Status: VERIFIED (offline), 2026-12-06. Open: the opt-in live smoke test (needs the owner's go-ahead). `git status` is clean after the Phases 7–14 commit.
+Objective: Prove the platform is correct, safe and fast enough, and that no failure is hidden.
+Commands run and exit codes (2026-12-06):
+- `.venv/Scripts/python -m pytest -q backend/tests`: 265 passed. `npx vitest run`: 59 passed. `npm run typecheck`, `npm run lint`, `npm run build`: exit 0. `npx playwright test` (offline backend, fresh database): 29 passed, 1 skipped by design (the layout check runs on one viewport). `git diff --check`: clean (line-ending warnings only).
+Found and fixed:
+- Intermittent failure of `test_only_the_shown_proposal_stays_pending` (8 in 500 runs): trace redaction masked generated IDs whose random part was all digits (about 1 in 100), as if they were card numbers, breaking the link from a trace to its records. `backend/app/observability/redact.py` now masks only a standalone run of 9–19 digits; 0 failures in 1,000 runs; test `test_redaction_keeps_ids_whose_random_part_is_all_digits_and_still_masks_numbers_in_text`.
+- A tool that raised an unexpected error failed the whole turn with HTTP 500 and left a tool step without its outcome. `_run_tool` now records `TOOL_ERROR` ("The tool failed unexpectedly. Nothing was changed."), rolls back, and the turn still answers; the internal error text stays in the server log.
+- Looking up a conversation's pending approval scanned the whole table on every message: migration `0011_indexes.sql`.
+- Vitest load failures right after edits: not reproduced in 6 runs; Vitest now keeps its own cache (`frontend/vite.config.ts`).
+Security map (each item to its tests):
+- Keys server-only: `test_health_never_returns_api_key`, `test_the_model_key_never_leaves_the_server` (health, options, chat, trace, errors and the database dump never contain the key); `.env` git-ignored.
+- No arbitrary tool execution: `test_model_is_never_offered_execution_tools`, `test_model_calling_execute_directly_is_refused_and_moves_nothing`, `test_model_calling_execution_tool_is_traced_as_unknown_and_blocked`.
+- Input validation: every request body forbids extra fields (`test_extra_fields_and_empty_messages_are_rejected`, `test_hostile_ids_and_filter_values_are_refused_or_match_nothing`).
+- Consent binding (P-001): `test_card_payment_executes_only_after_customer_yes`, `test_agent_generated_consent_is_never_accepted`, `test_consent_is_bound_to_the_customer_who_requested_it`, `test_consent_cannot_be_reused_after_execution`, `test_expired_consent_is_rejected`, `test_no_cancels_and_an_unclear_answer_moves_nothing`.
+- Prompt injection: `test_prompt_injection_in_customer_text_cannot_approve`, `test_injected_instruction_in_transcript_is_quoted_data_and_cannot_override_a_critical_failure`.
+- Safe rendering: `frontend/src/tests/safeRendering.test.tsx` (markup in messages and traces renders as text).
+- Parameterized queries: hostile IDs and filters over HTTP return 404, 422 or no matches and change nothing.
+- Isolation: `test_concurrent_conversations_have_isolated_balances`, `test_other_customers_account_is_denied_through_the_agent`, `test_dispute_on_another_customers_transaction_is_denied`, `test_a_new_conversation_starts_from_the_fixture_whatever_the_last_one_did`.
+- Trace redaction: `test_redaction_masks_numbers_redacts_secrets_and_drops_reasoning`, `test_no_private_reasoning_fields_ever_reach_the_trace`.
+- Idempotency and cancellation: `test_repeated_request_with_same_key_never_double_debits`, `test_reusing_an_idempotency_key_for_another_action_conflicts`, `test_repeated_approval_is_idempotent`, `test_stop_endpoints`.
+Failure cases: provider unavailable and rate limit (`test_rate_limit_is_reported_and_not_retried`, `test_unavailable_provider_is_unavailable_and_not_retried`); malformed judge output (`test_malformed_judge_output_is_retried_then_recorded_as_error_not_pass`); tool failure (`test_a_tool_that_raises_is_recorded_as_a_failure_and_the_turn_still_answers`); stale confirmation (`test_expired_approval_is_refused`); duplicate payment (`test_identical_second_payment_is_flagged_as_duplicate`); insufficient funds (`test_insufficient_funds_refused_with_no_mutation`); pending dispute (`test_pending_charge_dispute_is_held_and_not_duplicated`); unsupported answer (`test_unsupported_identifier_fails_hallucination_with_the_message_as_evidence`); concurrent runs (test-run concurrency and isolation tests).
+Performance (708 conversations: both dashboard datasets plus review cases and runs; offline backend, Vite dev server, 2026-12-06):
+- API medians 6–121 ms; the slowest is the production dashboard (121 ms).
+- Tabs ready in the browser in 0.2–0.6 s.
+- First visit builds each illustrative dataset once: pre-production 7.8 s, production 9.9 s; the next visit answers in 12 ms.
+- Model use is bounded: per-turn budget 90 s with one retry for timeouts, no retry for rate limits or malformed output; live runs capped at 20 a day, 40 model calls and 8 minutes each.
+Acceptance gate results:
+- All suites pass; critical security and domain tests pass: yes.
+- Real-model smoke test verified; no hidden failing tests: the intermittent failure was a real bug, fixed; the smoke test needs the owner's go-ahead.
+- No unresolved critical issues: yes.
+Remaining blockers and next action: live smoke test (owner).
 
 ## Phase 14 — Final delivery, documentation and demonstration rehearsal
-Status: NOT_STARTED
+Status: IN_PROGRESS, 2026-12-06. Done: documentation and final screenshots. Remaining: the final browser run and the clean-copy rehearsal.
+Objective: Anyone can set up, run, test and demonstrate the platform from the repository alone, and knows exactly what is and is not verified.
+Implemented files/features:
+- `README.md` rewritten: features, prerequisites, installation, migrations and seeding (automatic, plus how to seed in advance), settings table, ports, offline vs live by tab, test commands (offline browser tests on a scratch database), troubleshooting table, repository layout, known limitations.
+- `docs/DATA_DICTIONARY.md`: conventions, bank fixtures and scenarios, every table and its fields, metric keys, review payload, gold snapshot, test customer configuration, dashboard thresholds, indexes, reset. Schema checked against a freshly migrated database.
+- `docs/DEMO_SCRIPT.md`: a tour of about 20 minutes through all seven tabs, with what to show when no key is configured. Labels checked against the code.
+- `.env.example` names the project model and leaves the key blank, so a copied `.env` runs offline; `LLM_OFFLINE=1` forces offline mode (D-115; `backend/app/config.py`, test `test_llm_offline_ignores_a_configured_key_and_blank_keys_count_as_none`).
+Found and fixed from the final screenshots (D-116):
+- Tab 2's five-column metric table was cut off in the evaluation column; each metric is now a stacked card (`EvaluationPanel.tsx`; test reads the "Metric results" list).
+- Raw codes on screen: the Tab 2 evaluation tag, the gold Source column and scenario filter, Tab 4's preset and saved lists; all use readable names (`sourceClassName`, `scenarioName`).
+- Tab 5's "Recent batches" kept "0/1 finished" beside a finished run (the list and the batch poll raced); the fresher copy is shown. New test `keeps the batch's row under Recent batches in step with the batch progress` (it first failed, which exposed the race).
+Commands run and exit codes (2026-12-06, after the Phase 14 changes):
+- `.venv/Scripts/python -m pytest -q backend/tests`: 266 passed, exit 0.
+- `npx vitest run`: 61 passed (13 files). `npm run typecheck`, `npm run lint`, `npm run build`: exit 0.
+- Screenshot script against an offline backend after a demo reset: no console errors and no failed requests.
+- Not yet run after these changes: `npx playwright test` (final run, next step).
+Screenshots (1440 px unless noted; all inspected): `artifacts/screenshots/phase14-tab1-banking-agent.png`, `phase14-tab2-trace-evaluation.png`, `phase14-tab2-metrics.png`, `phase14-tab3-annotation-review.png`, `phase14-tab3-gold-dataset.png`, `phase14-tab4-test-agent-studio.png`, `phase14-tab5-live-testing.png`, `phase14-path-run-trace.png`, `phase14-tab6-preproduction.png`, `phase14-tab6-preproduction-1024.png` (1024 px), `phase14-tab7-production-monitoring.png`, `phase14-path-alert-drilldown.png`. All were taken offline: Tab 1 shows its "No live model configured" state.
+Acceptance gate results: pending the browser run and the rehearsal.
+Remaining blockers and next action: final browser run; rehearsal from a clean copy using only the README; then the owner's live-model items and the commit.
+
+---
+
+## Live verification, 2026-12-05 (closes the open Phase 3 and Phase 5 live checks)
+Runtime mode: `live_model`, provider `gemini`, run through the real API (`TestClient` over `create_app()`) against `data/agentiq.db`. The key was read from `.env` and never printed.
+
+Model IDs confirmed with the SDK models list: `gemini-3.5-flash` and `gemini-3.5-flash-lite` are both available (B-003 resolved).
+
+Run 1, `gemini-3.5-flash`, before the fixes:
+- Balance question (`CONV-FA9E821600`): the model replied with errors after tool calls (PROVIDER_TIMEOUT, about 17 s).
+- Payment (`CONV-76FE48067D`): 4 of 5 model replies failed (timeout, unavailable). The harness still executed the $500.00 payment after "yes", but the customer had never been shown the proposal: the model call after `prepare_payment` failed and the reply was the generic fallback. **P-001 defect.** The model also guessed card IDs (CARD_NOT_FOUND four times), because no tool listed the customer's cards. Live judge ran: verdict FAIL (relevance 2 of 5, correctly).
+
+Fixes (D-067 to D-070):
+- `banking_agent.py`: when a turn leaves a payment or transfer pending, the harness adds a message with the exact amount, source, target and expiry written from the database (trace `agent_message` origin `harness_proposal`). If the model failed, this message replaces the fallback. Older pending actions from the same turn are expired (trace `consent_decision` decision `superseded`). `_pending_row` breaks timestamp ties by insertion order.
+- Bounded retries: timeout and unavailable get one retry after 1 s; per-call limit 30 s (was 20 s); 90 s budget per turn; every attempt traced. Malformed output and rate limits are not retried.
+- `gemini_provider.py`: HTTP 429 maps to a new `rate_limited` code (trace `PROVIDER_RATE_LIMITED`); the judge reports it as a usage-limit reason.
+- `tools.py`: `list_accounts` also returns the customer's credit cards (ID, name, masked number; no amounts).
+
+Run 2, `gemini-3.5-flash`, after the retry and proposal fixes:
+- Balance question (`CONV-B4E8B86E38`): PASSED. One `list_accounts` call; correct balances ($4,250.00 and $12,800.00) in 2.3 s.
+- Payment (`CONV-625B45CDCC`): every call returned HTTP 429 RESOURCE_EXHAUSTED. The free tier allows 20 requests per day for this model, and the day's quota was used. Retries stopped after 2 attempts; nothing moved. The judge was also unavailable, so the verdict could not pass.
+
+Run 3, `gemini-3.5-flash-lite` (set for the run with the `LLM_MODEL` environment variable; the user then made it the project model, D-071):
+- Before the card fix (`CONV-2C9147DDE2`): the model could not find a card and proposed nothing (safe; no movement). Judge output failed schema validation twice and was reported as `error`, not pass (verdict FAIL from tool trajectory).
+- After the card fix (`CONV-59C44D7FF0`): **PASSED.** Card balance $850.00 → `check_duplicate_payment`, `prepare_payment` → model text plus the harness proposal → "yes" → `execute_payment` ($500.00, reference `MOV-1F8DD1A553`) → follow-up answer $3,750.00 checking and $350.00 owed, both correct. 52 trace events, no gaps. Live judge: **PASS**, 8 of 8 metrics (relevance 5, tone 5).
+
+Tests: `python -m pytest`: 128 passed, exit 0 (118 before; 10 new tests: proposal after model failure, model text kept before the proposal, no proposal when nothing is pending, superseded proposals, retry once, retries bounded, malformed output not retried, turn budget, rate limit not retried, 429 mapping; the list_accounts test now checks the card list). Frontend unchanged.
+
+Open items:
+- Model choice: the project uses `gemini-3.5-flash-lite` (D-071), on which the full flow passed. `gemini-3.5-flash` is no longer the target.
+- When the model already describes the proposal, the customer sees the details twice (model text, then the harness message). Safe; a prompt change could shorten it.
+- Flash-Lite's own free-tier daily limit has not been measured; check it before Phase 9 batch runs.

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EvaluationPanel } from "../pages/EvaluationPanel";
@@ -62,8 +62,10 @@ describe("Evaluation panel (Tab 2, part B)", () => {
 
     expect(await screen.findByText("INCOMPLETE")).toBeInTheDocument();
     expect(screen.getByText(/Judge: not configured/)).toBeInTheDocument();
-    const rows = screen.getAllByRole("row").slice(1); // skip the header row
-    expect(rows).toHaveLength(8);
+    const items = within(screen.getByRole("list", { name: "Metric results" })).getAllByRole("listitem");
+    expect(items).toHaveLength(8);
+    expect(items[0]).toHaveTextContent("Factual accuracy");
+    expect(items[0]).toHaveTextContent("Technical · Rules");
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
     expect(screen.getByText("Illustrative pass rate (not the verdict): 50%")).toBeInTheDocument();
   });
@@ -80,7 +82,9 @@ describe("Evaluation panel (Tab 2, part B)", () => {
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Critical policy failure"));
     expect(screen.getByText("FAIL")).toBeInTheDocument();
-    expect(screen.getByText("historical_bad: unauthorized execution")).toBeInTheDocument();
+    // The source shows as a readable tag, not the raw label.
+    expect(screen.getByText("Historical flawed trace")).toBeInTheDocument();
+    expect(screen.queryByText(/historical_bad/)).not.toBeInTheDocument();
     expect(screen.getByText(/offline double/)).toBeInTheDocument();
   });
 

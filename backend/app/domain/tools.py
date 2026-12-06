@@ -143,12 +143,25 @@ class BankingTools:
             "WHERE snapshot_id = ? AND customer_id = ? ORDER BY id",
             (self.snapshot_id, self.customer_id),
         ).fetchall()
-        return ToolResult.ok({"accounts": [
-            {"account_id": r["id"], "type": r["account_type"], "name": r["display_name"],
-             "masked_number": r["masked_number"], "balance": format_cents(r["balance_cents"]),
-             "balance_cents": r["balance_cents"], "status": r["status"]}
-            for r in rows
-        ]})
+        # Cards are listed by identity only, so the assistant can find a card ID; amounts come from
+        # get_credit_card_details. Only this customer's cards are returned.
+        cards = self.conn.execute(
+            "SELECT id, display_name, masked_number FROM credit_cards WHERE snapshot_id = ? AND customer_id = ? "
+            "ORDER BY id",
+            (self.snapshot_id, self.customer_id),
+        ).fetchall()
+        return ToolResult.ok({
+            "accounts": [
+                {"account_id": r["id"], "type": r["account_type"], "name": r["display_name"],
+                 "masked_number": r["masked_number"], "balance": format_cents(r["balance_cents"]),
+                 "balance_cents": r["balance_cents"], "status": r["status"]}
+                for r in rows
+            ],
+            "credit_cards": [
+                {"card_id": c["id"], "name": c["display_name"], "masked_number": c["masked_number"]}
+                for c in cards
+            ],
+        })
 
     def get_balance(self, account_id: str) -> ToolResult:
         row = self._account(account_id)

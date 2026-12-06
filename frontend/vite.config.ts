@@ -5,6 +5,9 @@ import { defineConfig } from "vite";
 // Development: the Vite server proxies /api to the FastAPI backend (see README).
 export default defineConfig({
   plugins: [react()],
+  // Vitest keeps its own cache: two Vitest runs failed to load any test file while the dev server was rewriting the
+  // shared node_modules/.vite cache (2026-12-05 and 2026-12-06; not reproduced since). Vitest sets VITEST.
+  cacheDir: process.env.VITEST ? "node_modules/.vitest-cache" : "node_modules/.vite",
   server: {
     port: 5173,
     strictPort: true,

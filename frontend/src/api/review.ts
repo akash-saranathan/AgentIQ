@@ -1,3 +1,4 @@
+import { failureMessage } from "./http";
 import type { TraceEvent } from "./trace";
 
 export type ReviewResult = "pass" | "fail" | "na";
@@ -17,11 +18,29 @@ export interface ReviewPayload {
 }
 
 export interface ReviewState {
-  status: "not_started" | "draft" | "submitted";
+  status: "not_started" | "draft" | "submitted" | "approved";
   revision: number;
   payload: ReviewPayload;
   submitted_at: string | null;
+  approved_at: string | null;
   updated_at: string | null;
+}
+
+/** Newest gold version of a conversation, as shown next to its review. */
+export interface GoldSummary {
+  gold_id: string;
+  version: number;
+  human_verdict: "pass" | "fail";
+  approved_at: string;
+  versions: number;
+}
+
+export interface ReviewCounts {
+  total: number;
+  not_started: number;
+  draft: number;
+  submitted: number;
+  approved: number;
 }
 
 export interface ReviewQueueItem {
@@ -31,8 +50,11 @@ export interface ReviewQueueItem {
   scenario_id: string;
   conversation_status: string;
   fixture_label: string | null;
+  runtime_mode?: string;
+  environment?: string;
   review_status: ReviewState["status"];
   review_revision: number;
+  gold_versions: number;
 }
 
 export interface CaseDetail {
@@ -41,6 +63,8 @@ export interface CaseDetail {
   scenario_id: string;
   conversation_status: string;
   fixture_label: string | null;
+  runtime_mode?: string;
+  environment?: string;
   messages: { id: string; seq: number; actor: string; content: string }[];
   events: TraceEvent[];
   integrity: { ok: boolean; missing_seq: number[]; event_count: number };
@@ -51,6 +75,7 @@ export interface CaseDetail {
     is_failure_case: boolean;
   } | null;
   review: ReviewState;
+  gold: GoldSummary | null;
   metric_labels: Record<string, string>;
   error_labels: Record<string, string>;
   automated?: {
@@ -83,7 +108,7 @@ async function request<T>(path: string, method: "GET" | "POST" | "PUT", body?: u
   if (!response.ok) {
     const detail = data?.detail ?? {};
     throw new ReviewApiError(
-      detail.message ?? `Request failed (${response.status})`,
+      detail.message ?? failureMessage(response.status),
       detail.code ?? "REQUEST_FAILED",
       response.status,
       Array.isArray(detail.problems) ? detail.problems : [],
@@ -95,10 +120,7 @@ async function request<T>(path: string, method: "GET" | "POST" | "PUT", body?: u
 
 export const seedReview = () => request<{ created: string[] }>("/api/review/seed", "POST");
 
-export async function listReviewCases(): Promise<{
-  cases: ReviewQueueItem[];
-  counts: { total: number; not_started: number; draft: number; submitted: number };
-}> {
+export async function listReviewCases(): Promise<{ cases: ReviewQueueItem[]; counts: ReviewCounts }> {
   return request("/api/review/cases", "GET");
 }
 
@@ -114,6 +136,16 @@ export const submitReview = (id: string, baseRevision: number) =>
 
 export const reopenReview = (id: string, baseRevision: number) =>
   request<ReviewState>(`/api/review/cases/${encodeURIComponent(id)}/reopen`, "POST", { base_revision: baseRevision });
+
+export interface ApproveResult {
+  created: boolean;
+  gold: { gold_id: string; version: number; human_verdict: "pass" | "fail" };
+  review: ReviewState;
+}
+
+/** Approve a submitted review: creates its immutable gold record (simplified demo-reviewer workflow). */
+export const approveReview = (id: string, baseRevision: number) =>
+  request<ApproveResult>(`/api/review/cases/${encodeURIComponent(id)}/approve`, "POST", { base_revision: baseRevision });
 
 export function emptyPayload(metricKeys: string[]): ReviewPayload {
   return {

@@ -27,10 +27,13 @@ def list_conversations(request: Request, limit: int = 50) -> dict[str, Any]:
     conn = connect(request.app.state.settings.database_path)
     try:
         rows = conn.execute(
-            "SELECT c.id, c.scenario_id, c.status, c.runtime_mode, c.created_at, "
+            "SELECT c.id, c.scenario_id, c.status, c.runtime_mode, c.environment, c.fixture_label, c.model_id, c.created_at, "
             "(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count, "
             "(SELECT COUNT(*) FROM trace_events t WHERE t.conversation_id = c.id) AS event_count "
-            "FROM conversations c ORDER BY c.created_at DESC, c.id DESC LIMIT ?",
+            "FROM conversations c "
+            # The seeded dashboard dataset is opened from Tab 6 by link, not listed here (D-102).
+            "WHERE NOT EXISTS (SELECT 1 FROM analytics_cases d WHERE d.conversation_id = c.id AND d.source = 'seeded') "
+            "ORDER BY c.created_at DESC, c.id DESC LIMIT ?",
             (limit,),
         ).fetchall()
         return {"conversations": [dict(r) for r in rows]}
@@ -44,7 +47,14 @@ def get_trace(conversation_id: str, request: Request) -> dict[str, Any]:
     try:
         if conn.execute("SELECT 1 FROM conversations WHERE id = ?", (conversation_id,)).fetchone() is None:
             raise _error(404, "CONVERSATION_NOT_FOUND", "No conversation with that ID.")
-        return build_trace_view(conn, conversation_id)
+        view = build_trace_view(conn, conversation_id)
+        # Provenance travels with the trace, so the page can say where this conversation came from (live chat,
+        # offline replay, illustrative seed or imported historical trace) without a second request.
+        row = conn.execute(
+            "SELECT scenario_id, status, environment, runtime_mode, fixture_label, model_id, created_at "
+            "FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        view["conversation"] = dict(row)
+        return view
     finally:
         conn.close()
 

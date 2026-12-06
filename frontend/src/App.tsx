@@ -1,10 +1,13 @@
 import { Navigate, Route, Routes, Link } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { TABS } from "./types/tabs";
-import { TabPlaceholder } from "./pages/TabPlaceholder";
 import { BankingAgentPage } from "./pages/BankingAgentPage";
 import { TraceEvaluationPage } from "./pages/TraceEvaluationPage";
 import { AnnotationPage } from "./pages/AnnotationPage";
+import { TestAgentStudioPage } from "./pages/TestAgentStudioPage";
+import { LiveTestingPage } from "./pages/LiveTestingPage";
+import { PreproductionPage } from "./pages/PreproductionPage";
+import { ProductionMonitoringPage } from "./pages/ProductionMonitoringPage";
 
 export function NotFound() {
   return (
@@ -17,11 +20,15 @@ export function NotFound() {
   );
 }
 
-function renderTab(path: string, index: number) {
+function renderTab(path: string) {
   if (path === "/banking-agent") return <BankingAgentPage />;
   if (path === "/trace-evaluation") return <TraceEvaluationPage />;
   if (path === "/annotation") return <AnnotationPage />;
-  return <TabPlaceholder tab={TABS[index]} index={index} />;
+  if (path === "/test-agent-studio") return <TestAgentStudioPage />;
+  if (path === "/live-testing") return <LiveTestingPage />;
+  if (path === "/pre-production") return <PreproductionPage />;
+  if (path === "/production-monitoring") return <ProductionMonitoringPage />;
+  return <NotFound />;
 }
 
 export default function App() {
@@ -29,11 +36,11 @@ export default function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Navigate to="/banking-agent" replace />} />
-        {TABS.map((tab, index) => (
+        {TABS.map((tab) => (
           <Route
             key={tab.path}
             path={tab.path.slice(1)}
-            element={renderTab(tab.path, index)}
+            element={renderTab(tab.path)}
           />
         ))}
         <Route path="*" element={<NotFound />} />

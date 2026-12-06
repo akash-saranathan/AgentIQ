@@ -1,8 +1,12 @@
+import { failureMessage } from "./http";
 export interface ConversationListItem {
   id: string;
   scenario_id: string;
   status: string;
   runtime_mode: string;
+  environment: string;
+  fixture_label: string | null;
+  model_id: string;
   created_at: string;
   message_count: number;
   event_count: number;
@@ -44,13 +48,23 @@ export interface TraceView {
     state_mutations: number;
   };
   integrity: { ok: boolean; missing_seq: number[]; event_count: number };
+  /** Where the conversation came from (Phase 12). */
+  conversation?: {
+    scenario_id: string;
+    status: string;
+    environment: string;
+    runtime_mode: string;
+    fixture_label: string | null;
+    model_id: string;
+    created_at: string;
+  };
 }
 
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(path, { headers: { Accept: "application/json" } });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(body?.detail?.message ?? `Request failed (${response.status})`);
+    throw new Error(body?.detail?.message ?? failureMessage(response.status));
   }
   return body as T;
 }

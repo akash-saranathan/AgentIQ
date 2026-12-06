@@ -62,6 +62,17 @@ def test_redaction_masks_numbers_redacts_secrets_and_drops_reasoning():
     assert clean["long"].endswith("…") and len(clean["long"]) <= 501
 
 
+def test_redaction_keeps_ids_whose_random_part_is_all_digits_and_still_masks_numbers_in_text():
+    # About 1 in 100 generated IDs is all digits after the prefix; masking them broke trace-to-record links.
+    clean = sanitize({"kept_action_id": "ACT-6632268388", "ids": ["CONV-1234567890", "RUN-0000000001"],
+                      "text": "Card 4111111111111111, account 123456789012 (ref ACT-6632268388).",
+                      "spaced": "pay 4111 1111 1111 1111"})
+    assert clean["kept_action_id"] == "ACT-6632268388"
+    assert clean["ids"] == ["CONV-1234567890", "RUN-0000000001"]
+    assert clean["text"] == "Card ****1111, account ****9012 (ref ACT-6632268388)."
+    assert clean["spaced"] == "pay 4111 1111 1111 1111"  # groups of 4 were never masked; unchanged behaviour
+
+
 def test_state_diff_reports_exact_changes():
     before = {"accounts_cents": {"A": 100, "B": 5}}
     after = {"accounts_cents": {"A": 90, "B": 15}}

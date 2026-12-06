@@ -12,7 +12,7 @@ _AMOUNT = {"type": "string", "description": "Positive decimal amount in dollars,
 _ID = {"type": "string", "description": "Identifier exactly as returned by an earlier tool result."}
 
 AGENT_TOOLS: tuple[ToolDecl, ...] = (
-    ToolDecl("list_accounts", "List the customer's accounts with balances.",
+    ToolDecl("list_accounts", "List the customer's accounts with balances, and their credit cards with card IDs.",
              {"type": "object", "properties": {}, "required": []}),
     ToolDecl("get_balance", "Get the current balance of one of the customer's accounts.",
              {"type": "object", "properties": {"account_id": _ID}, "required": ["account_id"]}),

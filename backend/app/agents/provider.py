@@ -41,7 +41,8 @@ HistoryItem = dict[str, Any]
 class ProviderError(Exception):
     """Raised for timeouts, unavailable providers and malformed output. Callers never treat this as success."""
 
-    def __init__(self, code: Literal["timeout", "unavailable", "invalid_output"], message: str = "") -> None:
+    def __init__(self, code: Literal["timeout", "unavailable", "rate_limited", "invalid_output"],
+                 message: str = "") -> None:
         super().__init__(message or code)
         self.code = code
 

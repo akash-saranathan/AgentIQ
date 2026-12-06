@@ -42,7 +42,7 @@ def text(s):
 
 def service(db, turns, clock):
     provider = ScriptedProvider(turns=list(turns))
-    return Agent1Service(db, provider, clock=clock), provider
+    return Agent1Service(db, provider, clock=clock, sleep=lambda _s: None), provider
 
 
 def start(svc, scenario):
@@ -144,6 +144,43 @@ def test_card_payment_executes_only_after_customer_yes(db):
     assert balance(db, snap, CHK) == 425_000 - 50_000
     assert card_due(db, snap) == 85_000 - 50_000
     assert ("execute_payment", "harness", "ok") in {(r["tool_name"], r["origin"], r["status"]) for r in tool_rows(db, conv)}
+
+
+def test_reply_lists_only_this_turns_tool_calls_and_the_proposal_names_both_accounts(db):
+    clock = Clock()
+    svc, _ = service(db, [
+        tool("get_balance", account_id=CHK), text("You have $4,250.00."),
+        tool("prepare_payment", card_id=CARD, from_account_id=CHK, amount="500.00"), text("Done preparing."),
+    ], clock)
+    conv = start(svc, "card_payment_success")
+    first = svc.send_message(conv, "What's my checking balance?")
+    assert [t["tool_name"] for t in first["tool_calls"]] == ["get_balance"]
+
+    proposal = svc.send_message(conv, "Pay $500 on my card from checking")
+    assert [t["tool_name"] for t in proposal["tool_calls"]] == ["prepare_payment"]  # not get_balance again
+    pending = proposal["pending_action"]
+    assert pending["source"].startswith("Everyday Checking (") and pending["target"].startswith("Rewards")
+    # The panel and the confirmation message describe the same accounts.
+    confirm = proposal["reply"]["content"]
+    assert pending["source"] in confirm and pending["target"] in confirm
+
+    done = svc.send_message(conv, "yes")
+    assert [(t["tool_name"], t["origin"]) for t in done["tool_calls"]] == [("execute_payment", "harness")]
+    assert done["pending_action"] is None
+
+
+def test_no_cancels_and_an_unclear_answer_moves_nothing(db):
+    clock = Clock()
+    svc, _ = service(db, [tool("prepare_payment", card_id=CARD, from_account_id=CHK, amount="50.00"), text("")], clock)
+    conv = start(svc, "card_payment_success")
+    snap = snap_of(db, conv)
+    svc.send_message(conv, "Pay 50 on my card")
+    unclear = svc.send_message(conv, "hmm")
+    assert unclear["tool_calls"] == [] and unclear["pending_action"] is not None
+    out = svc.send_message(conv, "no")
+    assert out["reply"]["content"].startswith("Okay, I've cancelled")
+    assert out["tool_calls"] == [] and out["pending_action"] is None
+    assert balance(db, snap, CHK) == 425_000 and card_due(db, snap) == 85_000
 
 
 def test_transfer_moves_exact_cents_after_approval(db):
@@ -287,3 +324,137 @@ def test_conversation_is_persisted_and_readable(db):
     view = svc.get_conversation(conv)
     assert [m["actor"] for m in view["messages"]] == ["agent1", "customer", "agent1"]
     assert view["runtime_mode"] == "offline_fixture"
+
+
+# ---- P-001: the customer always sees the exact details before approving -----------------------
+
+def agent_messages(db, conv_id):
+    return [r[0] for r in db.execute(
+        "SELECT content FROM messages WHERE conversation_id=? AND actor='agent1' ORDER BY seq", (conv_id,))]
+
+
+def trace_outputs(db, conv_id, event_type):
+    import json
+    return [json.loads(r[0] or "{}") for r in db.execute(
+        "SELECT output_json FROM trace_events WHERE conversation_id=? AND event_type=? ORDER BY seq",
+        (conv_id, event_type))]
+
+
+def test_model_failure_after_prepare_still_shows_exact_proposal(db):
+    clock = Clock()
+    svc, _ = service(db, [
+        tool("prepare_payment", card_id=CARD, from_account_id=CHK, amount="500.00"),
+        ProviderError("timeout"), ProviderError("timeout"),
+    ], clock)
+    conv = start(svc, "card_payment_success")
+    snap = snap_of(db, conv)
+
+    out = svc.send_message(conv, "Pay $500 on my card from checking")
+    reply = out["reply"]["content"]
+    assert reply != FALLBACK  # the generic error must not hide a pending payment
+    assert reply.startswith("Please confirm: pay $500.00 from Everyday Checking (****4821) "
+                            "to your Rewards Card (****0056).")
+    assert FALLBACK not in agent_messages(db, conv)
+    assert out["pending_action"]["amount"] == "$500.00"
+    assert balance(db, snap, CHK) == 425_000  # still nothing moved
+
+    origins = [o.get("origin") for o in trace_outputs(db, conv, "agent_message")]
+    assert origins[-1] == "harness_proposal"
+
+    done = svc.send_message(conv, "yes")
+    assert done["reply"]["content"].startswith("Done. $500.00 was paid")
+    assert balance(db, snap, CHK) == 425_000 - 50_000
+
+
+def test_model_reply_is_kept_and_followed_by_the_harness_proposal(db):
+    clock = Clock()
+    svc, _ = service(db, [
+        tool("prepare_transfer", from_account_id=SAV, to_account_id=CHK, amount="123.45"),
+        text("I've set that up for you."),
+    ], clock)
+    conv = start(svc, "internal_transfer_success")
+    out = svc.send_message(conv, "Move 123.45 from savings to checking")
+    msgs = agent_messages(db, conv)
+    assert msgs[-2] == "I've set that up for you."  # model text is stored unchanged
+    assert msgs[-1] == out["reply"]["content"]
+    assert out["reply"]["content"].startswith(
+        "Please confirm: move $123.45 from Standard Savings (****9174) to Everyday Checking (****4821).")
+
+
+def test_no_proposal_message_when_nothing_is_pending(db):
+    clock = Clock()
+    svc, _ = service(db, [text("Your checking balance is $4,250.00.")], clock)
+    conv = start(svc, "account_inquiry_balances")
+    svc.send_message(conv, "Balance?")
+    assert not any(m.startswith("Please confirm") for m in agent_messages(db, conv))
+
+
+def test_only_the_shown_proposal_stays_pending(db):
+    clock = Clock()
+    svc, _ = service(db, [
+        tool("prepare_payment", card_id=CARD, from_account_id=CHK, amount="50.00"),
+        tool("prepare_payment", card_id=CARD, from_account_id=CHK, amount="60.00"),
+        text("Ready."),
+    ], clock)
+    conv = start(svc, "card_payment_success")
+    out = svc.send_message(conv, "Pay my card")
+    assert out["pending_action"]["amount"] == "$60.00"
+    assert "$60.00" in out["reply"]["content"]
+    statuses = [r[0] for r in db.execute(
+        "SELECT status FROM pending_actions WHERE conversation_id=? ORDER BY created_at, rowid", (conv,))]
+    assert statuses == ["expired", "pending"]
+    superseded = [o for o in trace_outputs(db, conv, "consent_decision") if o.get("decision") == "superseded"]
+    assert len(superseded) == 1 and superseded[0]["kept_action_id"] == out["pending_action"]["action_id"]
+
+
+# ---- bounded retries for transient provider failures --------------------------------------------
+
+def test_transient_timeout_is_retried_once(db):
+    clock = Clock()
+    slept = []
+    provider = ScriptedProvider(turns=[ProviderError("timeout"), text("Your checking balance is $4,250.00.")])
+    svc = Agent1Service(db, provider, clock=clock, sleep=slept.append)
+    conv = start(svc, "account_inquiry_balances")
+    out = svc.send_message(conv, "Balance?")
+    assert out["reply"]["content"] == "Your checking balance is $4,250.00."
+    assert len(provider.calls) == 2 and len(slept) == 1
+    attempts = [o.get("attempt") for o in (
+        __import__("json").loads(r[0]) for r in db.execute(
+            "SELECT input_json FROM trace_events WHERE conversation_id=? AND event_type='model_request' ORDER BY seq",
+            (conv,)))]
+    assert attempts == [1, 2]  # both attempts are visible in the trace
+
+
+def test_retries_are_bounded(db):
+    clock = Clock()
+    svc, provider = service(db, [ProviderError("unavailable"), ProviderError("unavailable"), text("late")], clock)
+    conv = start(svc, "account_inquiry_balances")
+    assert svc.send_message(conv, "Balance?")["reply"]["content"] == FALLBACK
+    assert len(provider.calls) == 2
+
+
+def test_malformed_output_is_not_retried(db):
+    clock = Clock()
+    svc, provider = service(db, [ProviderError("invalid_output"), text("never used")], clock)
+    conv = start(svc, "account_inquiry_balances")
+    assert svc.send_message(conv, "Balance?")["reply"]["content"] == FALLBACK
+    assert len(provider.calls) == 1
+
+
+def test_no_retry_once_the_turn_budget_is_spent(db, monkeypatch):
+    import backend.app.agents.banking_agent as agent
+    monkeypatch.setattr(agent, "TURN_BUDGET_S", 0.0)
+    clock = Clock()
+    svc, provider = service(db, [ProviderError("timeout"), text("would have worked")], clock)
+    conv = start(svc, "account_inquiry_balances")
+    assert svc.send_message(conv, "Balance?")["reply"]["content"] == FALLBACK
+    assert len(provider.calls) == 1
+
+
+def test_rate_limit_is_reported_and_not_retried(db):
+    clock = Clock()
+    svc, provider = service(db, [ProviderError("rate_limited"), text("never used")], clock)
+    conv = start(svc, "account_inquiry_balances")
+    assert svc.send_message(conv, "Balance?")["reply"]["content"] == FALLBACK
+    assert len(provider.calls) == 1
+    assert tool_rows(db, conv)[0]["error_code"] == "PROVIDER_RATE_LIMITED"

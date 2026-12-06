@@ -44,8 +44,12 @@ describe("AgentIQ shell", () => {
     expect(TABS).toHaveLength(7);
   });
 
-  it("marks the labelled demo source on every screen", () => {
-    renderAt("/pre-production");
+  it("shows the data source label on both dashboards at once, before their data arrives", () => {
+    for (const [path, text] of [["/pre-production", /^Illustrative seeded data/], ["/production-monitoring", /^Simulated production: illustrative seeded records.*not live traffic$/]] as const) {
+      const { unmount } = renderAt(path);
+      expect(screen.getByTestId("source-label")).toHaveTextContent(text);
+      unmount();
+    }
   });
 
   it("redirects the root path to the Banking Agent tab", () => {
@@ -53,11 +57,13 @@ describe("AgentIQ shell", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Banking Agent" })).toBeInTheDocument();
   });
 
-  it("marks placeholder screens explicitly as not implemented, with their phase", () => {
-    renderAt("/live-testing");
-    expect(screen.getByRole("heading", { level: 1, name: "Live Testing" })).toBeInTheDocument();
-    expect(screen.getByText("Not implemented yet")).toBeInTheDocument();
-    expect(screen.getByText(/built in Phase 9/)).toBeInTheDocument();
+  it("has no placeholder screens left: every tab renders its own page", () => {
+    for (const tab of TABS) {
+      const { unmount } = renderAt(tab.path);
+      expect(screen.getByRole("heading", { level: 1, name: tab.label })).toBeInTheDocument();
+      expect(screen.queryByText("Not implemented yet")).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("shows the API as ok when /api/health succeeds", async () => {

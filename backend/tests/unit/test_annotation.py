@@ -55,6 +55,23 @@ def test_seed_creates_three_labelled_cases_and_is_idempotent(db):
     assert labels["case-c-insufficient-funds"].startswith("seeded_illustrative")
 
 
+def test_seeded_cases_are_closed_and_older_open_ones_are_closed_on_the_next_seed(db):
+    seed_illustrative_cases(db)
+    statuses = {r[0] for r in db.execute(
+        "SELECT c.status FROM annotation_cases ac JOIN conversations c ON c.id = ac.conversation_id")}
+    assert statuses == {"completed"}
+    queue = service.list_cases(db)["cases"]
+    assert {c["conversation_status"] for c in queue} == {"completed"}
+    assert all(c["runtime_mode"] and c["environment"] for c in queue)
+
+    # A database seeded before Phase 12 holds open cases; the next seed closes them, once.
+    (conv_id,) = db.execute("SELECT conversation_id FROM annotation_cases WHERE case_key = 'case-a-successful-payment'").fetchone()
+    db.execute("UPDATE conversations SET status = 'active' WHERE id = ?", (conv_id,))
+    assert seed_illustrative_cases(db) == []
+    assert db.execute("SELECT status FROM conversations WHERE id = ?", (conv_id,)).fetchone()[0] == "completed"
+    seed_illustrative_cases(db)  # nothing left to close: no error
+
+
 def test_case_b_trace_shows_the_flawed_approval_and_case_a_does_not(db):
     seed_illustrative_cases(db)
     ids = case_ids(db)
@@ -80,6 +97,7 @@ def test_completed_live_run_enters_the_queue(db):
     svc.complete_conversation(conv)
     queued = service.list_cases(db)["cases"]
     assert [c["conversation_id"] for c in queued] == [conv] and queued[0]["review_status"] == "not_started"
+    assert queued[0]["title"] == "Completed run: Account inquiry"  # a readable name, not the scenario ID
 
 
 def test_draft_save_reload_and_edit_keep_the_transcript_and_trace_unchanged(db):
@@ -165,3 +183,40 @@ def test_human_review_is_stored_apart_from_automated_evaluations(db):
     service.save_draft(db, conv, 0, complete_payload(), clock=lambda: FIXTURE_CLOCK)
     assert db.execute("SELECT COUNT(*) FROM evaluations").fetchone()[0] == 0
     assert db.execute("SELECT COUNT(*) FROM annotations").fetchone()[0] == 1
+
+
+def test_seeding_at_the_same_time_creates_each_case_once(tmp_path):
+    """Regression: the Tab 3 page seeds on every load; two loads at once used to fail with a UNIQUE error (500)."""
+    import threading
+
+    path = tmp_path / "concurrent-seed.db"
+    setup = connect(path)
+    migrate(setup)
+    setup.close()
+    start = threading.Barrier(4)
+    errors: list[BaseException] = []
+
+    def seed_once():
+        conn = connect(path)
+        try:
+            start.wait()
+            seed_illustrative_cases(conn)
+        except BaseException as exc:  # collected and asserted below
+            errors.append(exc)
+        finally:
+            conn.close()
+
+    threads = [threading.Thread(target=seed_once) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    check = connect(path)
+    try:
+        assert errors == []
+        assert check.execute("SELECT COUNT(*) FROM annotation_cases").fetchone()[0] == len(CASES)
+        # No orphan conversations from a losing seeder.
+        assert check.execute("SELECT COUNT(*) FROM conversations").fetchone()[0] == len(CASES)
+    finally:
+        check.close()

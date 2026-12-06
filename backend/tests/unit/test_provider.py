@@ -21,6 +21,11 @@ class _TimeoutError(Exception):
     pass
 
 
+class _QuotaError(Exception):
+    """Stands in for the SDK's ClientError, which carries the HTTP status as .code."""
+    code = 429
+
+
 class _FailingModels:
     def __init__(self, exc):
         self.exc = exc
@@ -32,6 +37,7 @@ class _FailingModels:
 @pytest.mark.parametrize("exc,code", [
     (_TimeoutError("request took too long"), "timeout"),
     (RuntimeError("connection reset with secret-looking text sk-123"), "unavailable"),
+    (_QuotaError("429 RESOURCE_EXHAUSTED quota for sk-123"), "rate_limited"),
 ])
 def test_sdk_failures_become_provider_errors_without_leaking_messages(exc, code):
     provider = build_provider("gemini", "model-x", "fake-key-for-construction-only")
