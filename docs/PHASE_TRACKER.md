@@ -795,7 +795,7 @@ Finished tasks, newest first.
 - [ ] Real-model smoke test verified; no hidden failing tests (no hidden failures: the flaky test was a real bug, now fixed; the smoke test needs the live model)
 - [x] No unresolved critical issues
 
-## Phase 14 — Final delivery and documentation 🔄
+## Phase 14 — Final delivery and documentation ✅ (offline; owner's live items open)
 
 **Documentation**
 - [x] README: prerequisites, install, migrate, seed, start, test commands
@@ -804,7 +804,7 @@ Finished tasks, newest first.
 - [x] Update the plan, decisions and status log
 - [x] `docs/DATA_DICTIONARY.md`
 - [x] Screenshots of all seven tabs (`artifacts/screenshots/phase14-*.png`, 12 files, inspected)
-- [ ] Final test evidence and known blockers: backend 266 and frontend 61 unit tests, typecheck, lint and build pass after the Phase 14 changes; the final browser run is still to do
+- [x] Final test evidence and known blockers: backend 266 and frontend 61 unit tests, typecheck, lint and build pass after the Phase 14 changes; the final browser run passed offline (29 passed, 1 skipped by design)
 
 **Demo script (`docs/DEMO_SCRIPT.md`)**
 - [x] Tab 1: transaction and payment chat; safe insufficient-funds behavior
@@ -816,9 +816,9 @@ Finished tasks, newest first.
 - [x] Tab 7: deterioration, threshold alert, affected cohort, suggested investigation
 
 **Rehearsal**
-- [ ] Set up from a clean clone using only the README
-- [ ] No reliance on untracked files or hidden secrets
-- [ ] Offline functionality presented truthfully if no key is available
+- [x] Set up from a clean clone using only the README (rehearsed 2026-12-06 in a fresh clone of `origin/main`: install, start, test and offline browser run all passed; see the status log)
+- [x] No reliance on untracked files or hidden secrets (the clone had no `.env`; `.env.example` with a blank key runs offline)
+- [x] Offline functionality presented truthfully if no key is available (Tab 1 shows the live-model blocker; the browser tests check it)
 
 **Found during Phase 14 (screenshots and README, 2026-12-06)**
 - [x] Tab 2's metric table (five columns) was cut off in the narrow evaluation column; each metric is now a stacked card
@@ -828,8 +828,8 @@ Finished tasks, newest first.
 - [x] `.env.example` held a placeholder key, so a copied `.env` tried the live model with a fake key; it now runs offline as copied
 
 **Acceptance gate**
-- [ ] Reproducible setup; complete seven-tab demo; recorded test evidence
-- [ ] Clean documentation; real screenshots; explicit limitations and remaining work
+- [x] Reproducible setup; complete seven-tab demo; recorded test evidence
+- [x] Clean documentation; real screenshots; explicit limitations and remaining work
 
 ---
 

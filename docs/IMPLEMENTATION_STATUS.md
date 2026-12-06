@@ -22,7 +22,7 @@ Live-verification blockers are recorded as BLOCKED, never VERIFIED. See `docs/IM
 | 11 | Simulated production monitoring (Tab 7) | VERIFIED (offline) | No | Backend 253; Vitest 46; Playwright 22; 385-conversation simulated production dataset over 30 days, scored by the real evaluator. |
 | 12 | End-to-end integration and polish | VERIFIED (offline) | Optional | Backend 257; Vitest 53; Playwright 28 incl. 3 connected-path tests; 8 audit findings fixed. Live-model items open. |
 | 13 | Testing, security, performance | VERIFIED (offline) | Opt-in | Backend 265; Vitest 59; Playwright 29 (1 skipped by design); security and failure cases mapped to tests; API 6–121 ms on 708 conversations. Live smoke test open. |
-| 14 | Final delivery and documentation | IN_PROGRESS | Evidence only | README, data dictionary, demo script, 12 screenshots; backend 266, Vitest 61. Final browser run and rehearsal to do. |
+| 14 | Final delivery and documentation | VERIFIED (offline) | Evidence only | README, data dictionary, demo script, 12 screenshots; backend 266, Vitest 61, Playwright 29 (1 skipped by design). Clean-clone rehearsal passed 2026-12-06. Owner's live-model items remain open. |
 
 ---
 
@@ -434,10 +434,11 @@ Commands run and exit codes (2026-12-06, after the Phase 14 changes):
 - `.venv/Scripts/python -m pytest -q backend/tests`: 266 passed, exit 0.
 - `npx vitest run`: 61 passed (13 files). `npm run typecheck`, `npm run lint`, `npm run build`: exit 0.
 - Screenshot script against an offline backend after a demo reset: no console errors and no failed requests.
-- Not yet run after these changes: `npx playwright test` (final run, next step).
+- `npx playwright test` (offline backend on `data/e2e.db`, `LLM_OFFLINE=1`, 2026-12-06, after the Phase 14 changes): 29 passed, 1 skipped by design (30 tests across two viewports, 4 workers, 1.4 min). Exit 0 for the run's passing tests; no model calls.
 Screenshots (1440 px unless noted; all inspected): `artifacts/screenshots/phase14-tab1-banking-agent.png`, `phase14-tab2-trace-evaluation.png`, `phase14-tab2-metrics.png`, `phase14-tab3-annotation-review.png`, `phase14-tab3-gold-dataset.png`, `phase14-tab4-test-agent-studio.png`, `phase14-tab5-live-testing.png`, `phase14-path-run-trace.png`, `phase14-tab6-preproduction.png`, `phase14-tab6-preproduction-1024.png` (1024 px), `phase14-tab7-production-monitoring.png`, `phase14-path-alert-drilldown.png`. All were taken offline: Tab 1 shows its "No live model configured" state.
-Acceptance gate results: pending the browser run and the rehearsal.
-Remaining blockers and next action: final browser run; rehearsal from a clean copy using only the README; then the owner's live-model items and the commit.
+Rehearsal, 2026-12-06: a fresh clone of `origin/main` (`f8a6864`) in a scratch folder, following the README only (Python 3.12.2, Node 22.11.0). The clone had no `.env`, `.venv`, `node_modules` or `data/`; `.env` came from `.env.example` with the key blank. Results: `pip install -r backend\requirements-dev.txt` exit 0; `npm ci` exit 0 (EBADENGINE warning for Node 22.11, as the README notes); `npx playwright install chromium` exit 0; backend and frontend started per "Running the application"; `/api/health` 200 with schema version 11; the frontend proxy returned 200; `pytest` 266 passed; `npm run typecheck`, `lint`, `build` exit 0; `npx vitest run` exit 0; `npx playwright test` with `LLM_OFFLINE=1` and `DATABASE_PATH=data/e2e.db`: 29 passed, 1 skipped by design. No README step failed and no model calls were made.
+Acceptance gate results: rehearsal and browser run passed offline. The gate's remaining items are the owner's live-model checks (see below).
+Remaining blockers and next action: the owner's live-model items and the commit of this work on `phase-14-enhancements`.
 
 ---
 
