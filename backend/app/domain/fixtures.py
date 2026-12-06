@@ -33,8 +33,9 @@ def scenario_name(scenario_id: str) -> str:
 
 
 def run_title(scenario_id: str) -> str:
-    """Title of a completed conversation that is not a seeded review case."""
-    return f"Completed run: {scenario_name(scenario_id)}"
+    """Title of a completed conversation that is not a seeded review case: a Tab 1 chat or a Tab 5 run (its source
+    tag says which), so the title says neither."""
+    return f"Completed conversation: {scenario_name(scenario_id)}"
 
 
 SCENARIO_TEMPLATES: list[dict[str, str]] = [

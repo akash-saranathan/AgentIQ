@@ -118,8 +118,10 @@ def test_live_chat_payment_and_judge_are_real_bounded_and_keep_the_key_secret(li
 
     # 4. Bounded cost, and the key appears nowhere.
     assert 0 < provider.calls <= MAX_MODEL_CALLS
-    key = settings.llm_api_key
-    assert key and len(key) >= 8
+    # Computed as booleans first, so a failure message can never echo the key itself.
+    key = settings.llm_api_key or ""
+    key_usable = len(key) >= 8
+    assert key_usable
     out = capsys.readouterr()
     conn = connect(settings.database_path)
     try:
@@ -128,5 +130,6 @@ def test_live_chat_payment_and_judge_are_real_bounded_and_keep_the_key_secret(li
         conn.close()
     for where, text in {"responses": json.dumps(seen), "logs": caplog.text, "stdout": out.out,
                         "stderr": out.err, "database": stored}.items():
-        assert key not in text, f"the API key leaked into {where}"
+        leaked = key in text
+        assert not leaked, f"the API key leaked into {where}"
     print(f"live smoke: {provider.calls} model calls, verdict {evaluation['verdict']}")

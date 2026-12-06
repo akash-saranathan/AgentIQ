@@ -26,11 +26,11 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 9 | Live agent-to-agent testing and batch | 5 | 🟡 Open items | 40 / 41 | 3, 5, 8 | Yes |
 | 10 | Pre-production readiness dashboard | 6 | ✅ Done | 38 / 38 | 5, 7 | No |
 | 11 | Simulated production monitoring | 7 | ✅ Done | 31 / 31 | 5, 7 | No |
-| 12 | End-to-end integration and polish | All | 🟡 Open items | 39 / 44 | 1–11 | Optional |
-| 13 | Testing, security and performance | — | 🟡 Open items | 34 / 36 | 12 | Opt-in |
+| 12 | End-to-end integration and polish | All | ✅ Done | 46 / 46 | 1–11 | Optional |
+| 13 | Testing, security and performance | — | ✅ Done | 36 / 36 | 12 | Opt-in |
 | 14 | Final delivery and documentation | — | ✅ Verified (offline) | 24 / 24 | 13 | No |
 
-**Progress:** all 15 phases (0–14) built. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 are open only for live-model checks. 471 of 493 sub-tasks done (96%).
+**Progress:** all 15 phases (0–14) built. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 480 of 495 sub-tasks done (97%); the 15 still open are items carried to a later phase (ticked there), stretch goals, the optional Node upgrade and the owner's quota check.
 
 **Order:** 9 (chosen by the owner, done) → 10 (done) → 11 (done) → 12 → 13 → 14. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -47,14 +47,13 @@ This file is the single place to see what is done and what is not. Every piece o
 6. **Evidence goes elsewhere.** Commands, test counts and IDs go in `IMPLEMENTATION_STATUS.md`; decisions go in `DECISIONS.md`. This file only tracks tasks.
 
 ## Current work
-**Now:** no offline work remains. Phase 14 closed 2026-12-06 (offline). Phases 12 and 13 are open only for live-model items.
-**Next:** the live-model items, after the owner's go-ahead.
+**Now:** the live checks are done (2026-12-06): Phases 12, 13 and 14 are complete. Two agent-quality findings from the live checks wait for the owner's decision.
+**Next:** the owner's decisions below; optional stretch items.
 
-- [ ] Phase 12: Tab 1 polish: payment details shown once (prompt-1.1 written; verify in the live flows)
-- [ ] Phase 12: five flows live with 4–5 exchanges (spends model calls: ask the owner first, after the quota check)
-- [ ] Phase 13: live smoke test (written 2026-12-06: `backend/tests/live/test_live_smoke.py`, skipped unless `AGENTIQ_LIVE_SMOKE=1`, at most 14 model calls; running it needs the owner's go-ahead)
+- [ ] Owner's decision: the assistant chose the funding account itself when the customer did not name one (rule 3 says to ask). Consent stayed valid, because the approval showed the account. The automated evaluation passed it; the human review failed tool trajectory, minor (`GOLD-58C9C06F04`). A fix is a stricter prompt or a tool-level check, plus a live recheck
+- [ ] Owner's decision: in the dispute flow the assistant described the dispute process in general terms ("a temporary credit may be applied") with no tool behind it; the judge passed it. Decide whether the prompt should forbid process claims that no tool supports
 
-- [ ] Owner: check the Flash-Lite daily quota in AI Studio (Phase 9 used 2 live runs, 16 model calls, with no rate limit)
+- [ ] Owner: check the Flash-Lite daily quota in AI Studio (the owner chose to go ahead 2026-12-06; about 17 calls in under 2 minutes hit a per-minute rate limit, so live scripts now pause 20 s between messages)
 
 - [ ] Phase 1: Node upgrade 22.11.0 → 22.23.5 via winget (first attempt ended without installing; a second attempt is still waiting with no output, most likely on the Windows permission prompt; `node --version` is still 22.11.0 on 2026-12-06, after PR #3). Optional: the clean-clone rehearsal passed on 22.11.0 with only the expected EBADENGINE warning
 
@@ -62,6 +61,8 @@ This file is the single place to see what is done and what is not. Every piece o
 Finished tasks, newest first.
 
 **2026-12-06**
+- [x] Phase 12 live checks (owner's go-ahead): five flows, 5 customer messages each, all evaluated PASS; card payment typed into the Tab 1 screen, then evaluation, human review and gold (`GOLD-58C9C06F04`, human Fail minor vs automated PASS); prompt-1.2; about 61 model calls
+- [x] Phase 13 live smoke test written and passed (6 model calls; the key reached no response, log, output or stored row)
 - [x] Found while running the app by hand: in PowerShell, the README's `npm run dev -- --host 127.0.0.1` loses the `--`, so Vite read `127.0.0.1` as the folder to serve and every page was 404. README, troubleshooting and demo script now use plain `npm run dev` and <http://localhost:5173> (the browser tests start Vite through a shell and were not affected)
 - [x] Tracker brought in line with PR #3: the two finished Phase 14 tasks removed from Current work, sub-task count restored to the progress line (471 of 493)
 - [x] Phase 14 closed offline (PR #3, `phase-14-enhancements`, merged into `main`): rehearsal from a fresh clone of `main` using only the README (install, start, backend 266, typecheck, lint, build, Vitest, browser 29 passed and 1 skipped by design, no model calls); final browser run recorded in the status log
@@ -689,10 +690,10 @@ Finished tasks, newest first.
 - [x] User can see what deteriorated, when, how badly, which cohort, and the next action
 - [x] Baseline and current data reconcile; simulation label persistent; no causal claims
 
-## Phase 12 — End-to-end integration and polish 🟡
+## Phase 12 — End-to-end integration and polish ✅
 
 **Build: connections**
-- [ ] Chat → trace → evaluation → annotation → gold: built (Tab 1 End conversation and links; trace → evaluation → annotation → gold verified in the browser); the chat leg needs the live model
+- [x] Chat → trace → evaluation → annotation → gold (live 2026-12-06: a card payment typed into Tab 1, ended, evaluated in Tab 2, reviewed and approved as `GOLD-58C9C06F04`)
 - [x] Config → run → live → trace → evaluation → dashboard (browser: offline replay to trace and evaluation; API test: a live run joins the executed source)
 - [x] Production drilldown → annotation
 - [x] Shared provenance, versions, statuses and error messages everywhere
@@ -710,11 +711,11 @@ Finished tasks, newest first.
 **Carried over from Phases 1–6**
 - [x] Keyboard navigation and form-label checks (Phase 1, done 2026-12-05)
 - [x] Re-run shell browser tests (Phase 1, done 2026-12-05)
-- [ ] Shorten the duplicated payment details (Phase 3): prompt-1.1 tells the model not to restate a proposal; to verify in the live flows
+- [x] Shorten the duplicated payment details (Phase 3): verified live 2026-12-06; the details appear once, in the harness message (prompt-1.2 also fixes the model's lead-in line)
 - [x] Streaming or incremental replies in Tab 1 (Phase 3): no token streaming (D-114); the message shows at once with a replying status
 - [x] Approval panel shows source and target (Phase 3)
 - [x] Tool-call list shows only the last reply's calls (Phase 3)
-- [ ] Five flows demonstrated live with 4–5 exchanges (Phase 3)
+- [x] Five flows demonstrated live with 4–5 exchanges (Phase 3): all five, 5 customer messages each, 2026-12-06; the automated evaluation passed all five
 - [x] Historical bad case visible and tagged in Tab 2 (Phase 5)
 - [x] Browser tests for Tabs 2 and 3 (Phases 4, 5, 6)
 
@@ -736,25 +737,29 @@ Finished tasks, newest first.
 - [x] Tab 3 titles completed runs with the raw scenario ID ("Completed run (card_payment_success)"); found while fixing the above
 
 **Tests**
-- [ ] E2E: manual payment → evaluation (needs the live model: a Tab 1 chat cannot run offline)
+- [x] E2E: manual payment → evaluation (live browser run 2026-12-06, `CONV-D45C2995EB`: Tab 1 → End → Evaluate in Trace & Evaluation → verdict PASS; no console or network errors. A live script, not part of the offline suite)
 - [x] E2E: historical bad trace → annotation → gold approval
 - [x] E2E: synthetic config → live run → evaluation (offline replay in the browser; the live mode with a scripted model in API tests)
 - [x] E2E: dashboard filters and drilldowns
 - [x] Refresh and backend-restart persistence
 - [x] No browser console or network errors
 
+**Found during the Phase 12 live checks (2026-12-06)**
+- [x] The model's line before a proposal said "review the details above", but they appear after it; prompt-1.2 fixes the wording (live: "I've prepared that for you.")
+- [x] Tab 3 titled Tab 1 chats "Completed run: …"; now "Completed conversation: …" (the source tag says chat or run)
+
 **Acceptance gate**
-- [ ] All connected paths work without manual database edits: every offline path verified in the browser (3 connected-path tests); the Tab 1 chat leg needs the live model
+- [x] All connected paths work without manual database edits: offline paths in the browser tests (3 connected-path tests); the Tab 1 chat leg live on 2026-12-06
 - [x] No dead controls; screenshots inspected; source labels visible; no unexplained errors
 
-## Phase 13 — Testing, security and performance 🟡
+## Phase 13 — Testing, security and performance ✅
 
 **Full test run**
 - [x] Backend unit and integration tests (265 pass)
 - [x] Frontend lint, typecheck, unit tests and build (59 unit tests)
 - [x] Playwright browser tests (29 pass; 1 skipped by design: the layout check runs on one viewport)
 - [x] `git diff --check` and clean `git status`: diff check clean; status clean after the Phases 7–14 commit (2026-12-06)
-- [ ] Opt-in live smoke test with bounded cost and redacted logs (written: `backend/tests/live/test_live_smoke.py`, budget 14 calls, checks the key never reaches responses, logs or storage; the run needs the owner's go-ahead)
+- [x] Opt-in live smoke test with bounded cost and redacted logs (`backend/tests/live/test_live_smoke.py`, budget 14 calls; passed live 2026-12-06 in 6 calls; the key reached no response, log, output or stored row)
 - [x] Explicit conversation-reset test (from Phase 3)
 - [x] Investigate the failures of `test_only_the_shown_proposal_stays_pending`: reproduced (8 in 500); cause: trace redaction masked IDs whose random part was all digits; fixed, 0 in 1,000
 - [x] Investigate the Vitest load failures right after edits: not reproduced in 6 runs right after edits with the dev server up; Vitest now keeps its own cache so the two never share one
@@ -794,7 +799,7 @@ Finished tasks, newest first.
 
 **Acceptance gate**
 - [x] All suites pass; critical security and domain tests pass
-- [ ] Real-model smoke test verified; no hidden failing tests (no hidden failures: the flaky test was a real bug, now fixed; the smoke test needs the live model)
+- [x] Real-model smoke test verified; no hidden failing tests (smoke test passed live 2026-12-06; the flaky test was a real bug, fixed)
 - [x] No unresolved critical issues
 
 ## Phase 14 — Final delivery and documentation ✅ (offline; owner's live items open)

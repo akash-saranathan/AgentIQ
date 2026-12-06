@@ -2,7 +2,7 @@
 
 AgentIQ is a locally runnable platform for testing, evaluating and reviewing AI agents. The worked example is a consumer-banking assistant that uses deterministic bank tools, requires explicit customer approval before any money moves, and records every step for audit.
 
-**Status:** all 15 phases (0–14) are built and all seven screens work offline; the offline browser and backend tests pass. The live model has been used for the core chat, judge and test-run flows, but a few live checks are still open (see [Known limitations](#known-limitations)). The [Phase tracker](docs/PHASE_TRACKER.md) has the task-by-task state, [Implementation status](docs/IMPLEMENTATION_STATUS.md) the evidence and [Decisions](docs/DECISIONS.md) the design choices.
+**Status:** all 15 phases (0–14) are built and verified. All seven screens work offline, the offline browser and backend tests pass, and the live checks passed on 2026-12-06: the opt-in smoke test, the five Tab 1 flows and a live chat through evaluation and review to the gold dataset. Known agent weaknesses found live are listed under [Known limitations](#known-limitations). The [Phase tracker](docs/PHASE_TRACKER.md) has the task-by-task state, [Implementation status](docs/IMPLEMENTATION_STATUS.md) the evidence and [Decisions](docs/DECISIONS.md) the design choices.
 
 ## Contents
 
@@ -211,7 +211,7 @@ artifacts/screenshots/      Screenshots cited as evidence in the status log
 ## Known limitations
 
 - **Live model:** the project uses `gemini-3.5-flash-lite`, on which a full live payment with approval, the live judge and live agent-to-agent runs passed (2026-12-05 and 2026-12-06). Free-tier daily quotas are small; when one runs out, replies fail and the trace shows `PROVIDER_RATE_LIMITED`. No token streaming: a reply appears whole, with a "replying" status meanwhile.
-- **Still to check with the live model:** the five main flows end to end with 4–5 exchanges each, an opt-in live smoke test, and that prompt 1.1 states payment details once rather than twice. The browser tests cover everything else offline; a Tab 1 chat cannot run offline.
+- **Found in the live checks (open):** when the customer does not say which account to pay from, the assistant may pick one itself instead of asking; the approval still shows the account, so nothing moves without consent, but the automated evaluation does not catch it (a human review did). In a dispute it may describe the process in general terms that no tool supports. The free tier also has a per-minute limit: many messages in quick succession return `PROVIDER_RATE_LIMITED`.
 - **Review:** a single reviewer identity, who approves their own reviews (labelled as a simplified workflow). Calibration shows N/A until evaluated conversations are approved, and no seeded case is in the holdout split.
 - **Live testing budget:** at most 20 live runs per UTC day, 5 per batch, 2 at a time, 40 model calls and 8 minutes per run. Offline replay covers only the two card-payment scenarios and has no judge, so its runs are evaluated as INCOMPLETE.
 - **Dashboard data:** pre-production (320 conversations) and production (30 simulated days, 385 conversations) are scripted and illustrative, with faults planted on purpose; they are labelled on every screen. Thresholds are demo values, not a bank's release criteria. Alerts describe what was observed and suggest checks; they do not identify causes, and nothing is rolled back automatically.
