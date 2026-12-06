@@ -65,7 +65,7 @@ Each phase depends on the phases before it. Phases 6–7 and 10–11 can use see
 
 ## 4. Requirements traceability matrix
 
-Requirements are from the build prompt. "Phase" is where it is built and verified.
+Requirements are from the build prompt. "Phase" is where it is built and verified. API paths were updated in Phase 14 to the routes as built.
 
 | Requirement | Tab | Component / API | Test | Phase |
 |---|---|---|---|---|
@@ -75,15 +75,16 @@ Requirements are from the build prompt. "Phase" is where it is built and verifie
 | Deterministic tools and P-001 consent | 1 | Tool layer, consent service | Unit, integration (A02) | 2 |
 | Chat, memory, bounded tool loop | 1 | `POST /api/conversations/{id}/messages` | Unit with doubles, live smoke (A01) | 3 |
 | Complete observable traces | 2 | `GET /api/conversations/{id}/trace` | Trace tests (A03) | 4 |
-| Eight metrics, hybrid grading, critical override | 2 | `POST /api/conversations/{id}/evaluations` | Evaluation tests (A04) | 5 |
-| Human ratings, tags, comments, persistence | 3 | `/api/annotations*` | Browser E2E, DB reload (A05) | 6 |
-| Gold approval, versioned, immutable | 3 | `POST /api/annotations/{id}/approve`, `GET /api/gold` | Approval tests (A06) | 7 |
-| Configurable Agent 2 | 4 | `POST /api/test-agent-configs` | Config tests (A07) | 8 |
+| Eight metrics, hybrid grading, critical override | 2 | `POST /api/conversations/{id}/evaluate` | Evaluation tests (A04) | 5 |
+| Human ratings, tags, comments, persistence | 3 | `/api/review/cases*` (draft, submit, reopen) | Browser E2E, DB reload (A05) | 6 |
+| Gold approval, versioned, immutable | 3 | `POST /api/review/cases/{id}/approve`, `GET /api/gold`, `GET /api/gold/export.jsonl` | Approval tests (A06) | 7 |
+| Configurable Agent 2 | 4 | `/api/test-agents*` | Config tests (A07) | 8 |
 | Genuine alternating calls, SSE, stop, batch | 5 | `/api/test-runs*` | Orchestrator tests, live smoke (A08) | 9 |
 | Pre-production readiness from stored rows | 6 | `GET /api/analytics/preprod` | Aggregate tests (A09) | 10 |
 | Simulated production with threshold alerts | 7 | `GET /api/analytics/production` | Seed math tests (A10) | 11 |
-| Connected screens, accessible, no dead controls | All | — | E2E, screenshots (A11) | 12 |
-| Reproducible setup, honest evidence | — | README, status log | Clean setup run (A12) | 14 |
+| Connected screens, accessible, no dead controls | All | Shared labels, `POST /api/demo/reset` | E2E, screenshots (A11) | 12 |
+| Security, failure cases, performance | — | Validation, consent, redaction, indexes | Security and failure tests, timings | 13 |
+| Reproducible setup, honest evidence | — | README, data dictionary, demo script, status log | Clean setup run (A12) | 14 |
 
 ## 5. Test strategy
 
@@ -97,8 +98,10 @@ Requirements are from the build prompt. "Phase" is where it is built and verifie
 
 | ID | Blocker or risk | Effect | Action |
 |---|---|---|---|
-| B-001 | No `LLM_API_KEY` yet | Live checks in Phases 3, 5, 9 blocked | Add key to `.env` in Phase 3. Offline work continues. |
-| B-002 | Gemini free-tier limits are low and unverified | Live runs slow or capped | Check Google pages in Phase 3. Keep runs bounded. |
-| B-003 | Current Gemini model ID not confirmed | Adapter config may be wrong | Confirm the model ID in AI Studio in Phase 3. |
+| B-001 | No `LLM_API_KEY` yet | Live checks in Phases 3, 5, 9 blocked | Resolved 2026-12-05: key added to `.env`. |
+| B-002 | Gemini free-tier limits are low | Live runs capped | Observed 2026-12-05: `gemini-3.5-flash` allows 20 requests per day on the free tier (HTTP 429). Keep runs bounded; Phase 9 batches need Flash-Lite, a higher tier or billing. |
+| B-003 | Current Gemini model ID not confirmed | Adapter config may be wrong | Resolved 2026-12-05: `gemini-3.5-flash` and `gemini-3.5-flash-lite` confirmed with the models list. |
+| B-004 | Git has no author name or email on this computer | The approved commit of Phases 7–14 cannot be made | Resolved 2026-12-06: the owner chose `kaajalkrish` with the GitHub private email, set for this repository only. |
+| B-005 | Live checks spend free-tier quota | Five live flows and the live smoke test wait | Open 2026-12-06: run after the owner checks the Flash-Lite quota and gives the go-ahead. |
 | R-001 | Build prompt and Technical Design conflict | Scope confusion | Resolved by D-001; Technical Design is background only. |
 | R-002 | Playwright browser download is large | Slow Phase 12 setup | One-time cost; acceptable. |

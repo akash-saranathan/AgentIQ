@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { fetchHealth, type HealthResponse } from "../api/health";
 import { TABS } from "../types/tabs";
+import { DemoReset } from "./DemoReset";
 import { StatusPill, type Tone } from "./shared";
 
 export const BRAND_NAME = "Meridian Bank";
@@ -52,7 +53,8 @@ export function AppShell() {
         </div>
       </header>
       <div className="app-body">
-        <nav className="sidebar" aria-label="Primary">
+        <div className="sidebar">
+        <nav aria-label="Primary">
           <ol className="sidebar__list">
             {TABS.map((tab, index) => (
               <li key={tab.path}>
@@ -64,6 +66,8 @@ export function AppShell() {
             ))}
           </ol>
         </nav>
+        <DemoReset />
+        </div>
         <main id="main" className="workspace" tabIndex={-1}>
           <Outlet />
         </main>

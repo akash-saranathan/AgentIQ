@@ -47,9 +47,12 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
     path = Path(db_path)
     if not path.is_absolute():
         path = REPO_ROOT / path
+    # LLM_OFFLINE=1 runs without the model even when .env holds a key: needed for the offline browser tests, since
+    # PowerShell cannot set a variable to an empty value (assigning "" deletes it, so the key in .env would win).
+    offline = source.get("LLM_OFFLINE", "").strip().lower() in ("1", "true", "yes")
     return Settings(
         database_path=path,
         llm_provider=source.get("LLM_PROVIDER") or None,
         llm_model=source.get("LLM_MODEL") or None,
-        llm_api_key=source.get("LLM_API_KEY") or None,
+        llm_api_key=None if offline else (source.get("LLM_API_KEY") or "").strip() or None,
     )

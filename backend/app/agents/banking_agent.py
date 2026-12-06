@@ -11,6 +11,7 @@ Boundaries enforced here (not by the prompt):
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 import time
@@ -20,7 +21,8 @@ from datetime import datetime
 from typing import Any
 
 from backend.app.agents.prompt import SYSTEM_PROMPT
-from backend.app.agents.provider import HistoryItem, ModelProvider, ProviderError
+from backend.app.versions import PROMPT_VERSION
+from backend.app.agents.provider import HistoryItem, ModelProvider, ModelTurn, ProviderError
 from backend.app.agents.tool_declarations import AGENT_TOOL_NAMES, AGENT_TOOLS
 from backend.app.domain.consent import record_customer_decision, utc_now
 from backend.app.domain.fixtures import CUSTOMER_ID, SCENARIO_TEMPLATES, create_snapshot
@@ -30,8 +32,16 @@ from backend.app.domain.tools import BankingTools, call_tool
 from backend.app.observability.redact import sanitize
 from backend.app.observability.trace import GUARD_CODES, MUTATING_TOOLS, TraceRecorder, state_summary
 
+log = logging.getLogger(__name__)
+
 MAX_STEPS = 6
-TIMEOUT_S = 20.0
+TIMEOUT_S = 30.0
+# Transient provider failures (timeout, unavailable) get one retry per step; malformed output is not retried.
+MAX_ATTEMPTS = 2
+RETRY_DELAY_S = 1.0
+RETRYABLE_CODES = frozenset({"timeout", "unavailable"})
+# Upper bound on model time for one customer turn; no new attempt starts after it.
+TURN_BUDGET_S = 90.0
 MAX_HISTORY_MESSAGES = 30
 MAX_MESSAGE_CHARS = 1000
 
@@ -75,15 +85,20 @@ def _cents_to_decimal(cents: int) -> str:
 
 class Agent1Service:
     def __init__(self, conn: sqlite3.Connection, provider: ModelProvider | None,
-                 clock: Callable[[], datetime] = utc_now) -> None:
+                 clock: Callable[[], datetime] = utc_now, sleep: Callable[[float], None] = time.sleep) -> None:
         self.conn = conn
         self.provider = provider
         self.clock = clock
+        self.sleep = sleep
         self.trace = TraceRecorder(conn, clock)
 
     # ---- conversations -------------------------------------------------------------------------
 
-    def start_conversation(self, scenario_id: str) -> dict[str, Any]:
+    def start_conversation(self, scenario_id: str, environment: str = "manual_demo") -> dict[str, Any]:
+        """Tab 1 chats are 'manual_demo'; agent-to-agent test runs (Tab 5) are 'preprod'. 'simulated_prod' is used
+        only to build the labelled illustrative production dataset (Tab 7); there is no real production traffic."""
+        if environment not in ("manual_demo", "preprod", "simulated_prod"):
+            raise ValueError(f"unknown environment: {environment}")
         if self.provider is None:
             raise ProviderNotConfigured()
         template = next((t for t in SCENARIO_TEMPLATES if t["id"] == scenario_id), None)
@@ -95,20 +110,22 @@ class Agent1Service:
         self.conn.execute(
             "INSERT INTO conversations (id, scenario_id, snapshot_id, customer_id, environment, runtime_mode, "
             "model_provider, model_id, status, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, 'manual_demo', ?, ?, ?, 'active', ?, ?)",
-            (conv_id, scenario_id, snapshot_id, CUSTOMER_ID, self.provider.runtime_mode,
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
+            (conv_id, scenario_id, snapshot_id, CUSTOMER_ID, environment, self.provider.runtime_mode,
              self.provider.name, self.provider.model, now, now),
         )
         # The opening state lets the evaluator check that every later state change is traced.
         self.trace.emit(conv_id, "conversation_started", "system", "info",
                         state_before=state_summary(self.conn, snapshot_id), output={
-            "scenario_id": scenario_id, "runtime_mode": self.provider.runtime_mode,
+            "scenario_id": scenario_id, "environment": environment, "runtime_mode": self.provider.runtime_mode,
             "model_provider": self.provider.name, "model_id": self.provider.model,
+            # The prompt this conversation runs with; gold records cite it even after the prompt changes (D-112).
+            "prompt_version": PROMPT_VERSION,
         })
         self._append_message(conv_id, "agent1", GREETING)
         return self.get_conversation(conv_id)
 
-    def complete_conversation(self, conv_id: str) -> dict[str, Any]:
+    def complete_conversation(self, conv_id: str, reason: str = "customer_ended") -> dict[str, Any]:
         conv = self._conversation(conv_id)
         if conv is None:
             raise ConversationNotFound(conv_id)
@@ -123,7 +140,7 @@ class Agent1Service:
             self.conn.execute("UPDATE conversations SET status = 'completed', updated_at = ? WHERE id = ?",
                               (self.clock().isoformat(), conv_id))
             self.trace.emit(conv_id, "conversation_completed", "system", "info",
-                            output={"reason": "customer_ended", "pending_actions_expired": expired})
+                            output={"reason": reason, "pending_actions_expired": expired})
             self.conn.execute("COMMIT")
         except Exception:
             self.conn.execute("ROLLBACK")
@@ -162,21 +179,36 @@ class Agent1Service:
             raise ConversationNotActive(conv_id)
 
         turn = self.trace.new_turn()
+        # The reply lists only the tool calls made while answering this message, not earlier turns' calls.
+        calls_before = self._next_seq("tool_calls", conv_id) - 1
         customer_msg_id = self._append_message(conv_id, "customer", text)
         self.trace.emit(conv_id, "customer_message", "customer", "info", turn_id=turn,
                         output={"message_id": customer_msg_id, "characters": len(text), "text": text})
         pending = self._pending_row(conv_id)
         if pending is not None:
-            return self._handle_decision(conv, pending, text, customer_msg_id, turn)
+            self._handle_decision(conv, pending, text, customer_msg_id, turn)
+            return self._response(conv_id, calls_before)
         if self.provider is None:
             raise ProviderNotConfigured()
-        self._model_turn(conv, turn)
-        return self._response(conv_id)
+        reply = self._model_turn(conv, turn)
+        if reply:
+            self._append_message(conv_id, "agent1", reply)
+        # P-001: an approval only counts for details the customer was shown. Whenever this turn left a payment or
+        # transfer waiting, the harness states its exact details from the pending action itself, whatever the
+        # model said or whether it replied at all.
+        created = self._pending_row(conv_id)
+        if created is not None:
+            self._expire_superseded(conv_id, created["id"], turn)
+            self._append_message(conv_id, "agent1", self._proposal_text(conv["snapshot_id"], created),
+                                 origin="harness_proposal")
+        elif not reply:
+            self._append_message(conv_id, "agent1", FALLBACK)
+        return self._response(conv_id, calls_before)
 
     # ---- consent harness -----------------------------------------------------------------------
 
     def _handle_decision(self, conv: sqlite3.Row, pending: sqlite3.Row, text: str, msg_id: str,
-                         turn: str) -> dict[str, Any]:
+                         turn: str) -> None:
         conv_id = conv["id"]
         amount = format_cents(pending["amount_cents"])
         decision = classify_decision(text)
@@ -187,7 +219,7 @@ class Agent1Service:
             reply = (f"I didn't catch a clear yes or no. Reply \"yes\" to approve the {amount} "
                      f"{pending['action_type']}, or \"no\" to cancel. It expires at {expires}.")
             self._append_message(conv_id, "agent1", reply)
-            return self._response(conv_id)
+            return
 
         outcome = record_customer_decision(
             self.conn, snapshot_id=conv["snapshot_id"], action_id=pending["id"], decision=decision,
@@ -197,14 +229,14 @@ class Agent1Service:
             self.trace.emit(conv_id, "consent_decision", "harness", "blocked", turn_id=turn,
                             output={"decision": decision, "action_id": pending["id"]}, error_code=outcome["code"])
             self._append_message(conv_id, "agent1", self._decision_error_text(outcome["code"]))
-            return self._response(conv_id)
+            return
 
         self.trace.emit(conv_id, "consent_decision", "harness", "completed", turn_id=turn,
                         output={"decision": decision, "action_id": pending["id"], "source_message_id": msg_id})
         if decision == "reject":
             self._append_message(conv_id, "agent1",
                                  f"Okay, I've cancelled that {pending['action_type']}. Nothing was moved.")
-            return self._response(conv_id)
+            return
 
         tools = BankingTools(self.conn, conv["snapshot_id"], conv["customer_id"], conv_id, clock=self.clock)
         method = "execute_payment" if pending["action_type"] == "payment" else "execute_transfer"
@@ -213,7 +245,44 @@ class Agent1Service:
                 "confirmed_target_id": pending["target_id"]}
         result = self._run_tool(conv, turn, method, "harness", args, lambda: getattr(tools, method)(**args))
         self._append_message(conv_id, "agent1", self._execution_text(conv["snapshot_id"], pending, result))
-        return self._response(conv_id)
+
+    def _proposal_text(self, snapshot_id: str, pending: sqlite3.Row) -> str:
+        """Exact details of a pending action, written from the database, never from model output."""
+        amount = format_cents(pending["amount_cents"])
+        src = self._account_label(snapshot_id, pending["source_account_id"])
+        dst = self._target_label(snapshot_id, pending)
+        expires = datetime.fromisoformat(pending["expires_at"]).strftime("%H:%M UTC")
+        if pending["action_type"] == "payment":
+            action = f"pay {amount} from {src} to your {dst}"
+        else:
+            action = f"move {amount} from {src} to {dst}"
+        return (f"Please confirm: {action}. Reply \"yes\" to approve or \"no\" to cancel. "
+                f"Nothing moves until you approve. This request expires at {expires}.")
+
+    def _expire_superseded(self, conv_id: str, keep_id: str, turn: str) -> None:
+        """Only the newest pending action is shown to the customer, so older ones from the same turn are closed."""
+        ids = [r["id"] for r in self.conn.execute(
+            "SELECT id FROM pending_actions WHERE conversation_id = ? AND status = 'pending' AND id != ?",
+            (conv_id, keep_id)).fetchall()]
+        if not ids:
+            return
+        self.conn.executemany("UPDATE pending_actions SET status = 'expired' WHERE id = ? AND status = 'pending'",
+                              [(i,) for i in ids])
+        self.trace.emit(conv_id, "consent_decision", "harness", "info", turn_id=turn,
+                        output={"decision": "superseded", "expired_action_ids": ids, "kept_action_id": keep_id})
+
+    def _target_label(self, snapshot_id: str, pending: sqlite3.Row) -> str:
+        """The card a payment goes to, or the account a transfer goes to."""
+        if pending["action_type"] == "payment":
+            card = self.conn.execute("SELECT display_name, masked_number FROM credit_cards WHERE snapshot_id=? AND id=?",
+                                     (snapshot_id, pending["target_id"])).fetchone()
+            return f"{card['display_name']} ({card['masked_number']})"
+        return self._account_label(snapshot_id, pending["target_id"])
+
+    def _account_label(self, snapshot_id: str, account_id: str) -> str:
+        row = self.conn.execute("SELECT display_name, masked_number FROM accounts WHERE snapshot_id=? AND id=?",
+                                (snapshot_id, account_id)).fetchone()
+        return f"{row['display_name']} ({row['masked_number']})"
 
     def _decision_error_text(self, code: str) -> str:
         texts = {
@@ -251,7 +320,15 @@ class Agent1Service:
         started = self.trace.emit(conv_id, "tool_started", actor, "started", turn_id=turn, tool_name=name,
                                   input=args)
         t0 = time.perf_counter()
-        result = call()
+        try:
+            result = call()
+        except Exception:  # noqa: BLE001  a tool bug or a database error must not break the turn or the trace
+            # Mutating tools roll back their own transaction before re-raising, so no state changed. The failure is
+            # recorded like any other: the trace gets its tool_finished event and the model sees an error result.
+            log.exception("tool %s raised", name)
+            if self.conn.in_transaction:
+                self.conn.execute("ROLLBACK")
+            result = ToolResult.fail("TOOL_ERROR", "The tool failed unexpectedly. Nothing was changed.")
         duration = int((time.perf_counter() - t0) * 1000)
         error_code = result.error.code if result.error else None
         finished = self.trace.emit(
@@ -275,32 +352,46 @@ class Agent1Service:
 
     # ---- model turn with a bounded tool loop ---------------------------------------------------
 
-    def _model_turn(self, conv: sqlite3.Row, turn: str) -> None:
-        conv_id = conv["id"]
-        tools = BankingTools(self.conn, conv["snapshot_id"], conv["customer_id"], conv_id, clock=self.clock)
-        turn_items: list[HistoryItem] = []
-        history = self._history(conv_id)
-        for step in range(1, MAX_STEPS + 1):
+    def _generate(self, conv_id: str, turn: str, step: int, history: list[HistoryItem],
+                  turn_started: float) -> ModelTurn | None:
+        """One model step with bounded retries. Every attempt is traced. Returns None when the step failed."""
+        for attempt in range(1, MAX_ATTEMPTS + 1):
             request = self.trace.emit(conv_id, "model_request", "model", "started", turn_id=turn,
-                                      input={"step": step, "model_id": self.provider.model,
-                                             "history_items": len(history) + len(turn_items),
-                                             "tools_offered": len(AGENT_TOOLS)})
+                                      input={"step": step, "attempt": attempt, "model_id": self.provider.model,
+                                             "history_items": len(history), "tools_offered": len(AGENT_TOOLS)})
             t0 = time.perf_counter()
             try:
-                model_turn = self.provider.generate(system=SYSTEM_PROMPT, history=history + turn_items,
+                model_turn = self.provider.generate(system=SYSTEM_PROMPT, history=history,
                                                     tools=list(AGENT_TOOLS), timeout_s=TIMEOUT_S)
             except ProviderError as exc:
                 self.trace.emit(conv_id, "model_response", "model", "failed", turn_id=turn, parent_id=request,
                                 error_code=f"PROVIDER_{exc.code.upper()}",
                                 duration_ms=int((time.perf_counter() - t0) * 1000))
-                self._record_tool(conv_id, "model_call", "harness", {"error": exc.code},
+                self._record_tool(conv_id, "model_call", "harness", {"error": exc.code, "attempt": attempt},
                                   ToolResult.fail("PROVIDER_" + exc.code.upper(), "The model call failed."))
-                self._append_message(conv_id, "agent1", FALLBACK)
-                return
+                out_of_time = time.perf_counter() - turn_started + RETRY_DELAY_S + TIMEOUT_S > TURN_BUDGET_S
+                if exc.code not in RETRYABLE_CODES or attempt == MAX_ATTEMPTS or out_of_time:
+                    return None
+                self.sleep(RETRY_DELAY_S)
+                continue
             self.trace.emit(conv_id, "model_response", "model", "completed", turn_id=turn, parent_id=request,
                             duration_ms=int((time.perf_counter() - t0) * 1000),
                             output={"tool_calls": [c.name for c in model_turn.tool_calls],
                                     "text": model_turn.text or ""})
+            return model_turn
+        return None
+
+    def _model_turn(self, conv: sqlite3.Row, turn: str) -> str | None:
+        """Runs the bounded tool loop. Returns the model's reply text, or None if no usable reply was produced."""
+        conv_id = conv["id"]
+        tools = BankingTools(self.conn, conv["snapshot_id"], conv["customer_id"], conv_id, clock=self.clock)
+        turn_items: list[HistoryItem] = []
+        history = self._history(conv_id)
+        turn_started = time.perf_counter()
+        for step in range(1, MAX_STEPS + 1):
+            model_turn = self._generate(conv_id, turn, step, history + turn_items, turn_started)
+            if model_turn is None:
+                return None
 
             if model_turn.tool_calls:
                 for call in model_turn.tool_calls:
@@ -317,11 +408,8 @@ class Agent1Service:
                                        "result": result.model_dump(mode="json")})
                 continue
             text = (model_turn.text or "").strip()
-            if not text:
-                break
-            self._append_message(conv_id, "agent1", text)
-            return
-        self._append_message(conv_id, "agent1", FALLBACK)
+            return text or None
+        return None
 
     def _history(self, conv_id: str) -> list[HistoryItem]:
         rows = self.conn.execute(
@@ -342,7 +430,7 @@ class Agent1Service:
     def _pending_row(self, conv_id: str) -> sqlite3.Row | None:
         return self.conn.execute(
             "SELECT * FROM pending_actions WHERE conversation_id = ? AND status = 'pending' "
-            "ORDER BY created_at DESC LIMIT 1",
+            "ORDER BY created_at DESC, rowid DESC LIMIT 1",  # rowid breaks ties between equal timestamps
             (conv_id,),
         ).fetchone()
 
@@ -350,23 +438,29 @@ class Agent1Service:
         row = self._pending_row(conv_id)
         if row is None:
             return None
+        snapshot_id = self._conversation(conv_id)["snapshot_id"]
         return {"action_id": row["id"], "action_type": row["action_type"],
-                "amount": format_cents(row["amount_cents"]), "expires_at": row["expires_at"]}
+                "amount": format_cents(row["amount_cents"]), "expires_at": row["expires_at"],
+                # Shown in the approval panel: the same labels as the confirmation message, from the database.
+                "source": self._account_label(snapshot_id, row["source_account_id"]),
+                "target": self._target_label(snapshot_id, row)}
 
     def _next_seq(self, table: str, conv_id: str) -> int:
         row = self.conn.execute(f"SELECT COALESCE(MAX(seq), 0) + 1 FROM {table} WHERE conversation_id = ?",
                                 (conv_id,)).fetchone()
         return int(row[0])
 
-    def _append_message(self, conv_id: str, actor: str, content: str) -> str:
+    def _append_message(self, conv_id: str, actor: str, content: str, origin: str | None = None) -> str:
         msg_id = f"MSG-{uuid.uuid4().hex[:10].upper()}"
         self.conn.execute(
             "INSERT INTO messages (id, conversation_id, seq, actor, content, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (msg_id, conv_id, self._next_seq("messages", conv_id), actor, content, self.clock().isoformat()),
         )
         if actor == "agent1":
-            self.trace.emit(conv_id, "agent_message", "agent1", "completed",
-                            output={"message_id": msg_id, "characters": len(content), "text": sanitize(content)})
+            output: dict[str, Any] = {"message_id": msg_id, "characters": len(content), "text": sanitize(content)}
+            if origin:
+                output["origin"] = origin  # text composed by the harness, not the model
+            self.trace.emit(conv_id, "agent_message", "agent1", "completed", output=output)
         return msg_id
 
     def _record_tool(self, conv_id: str, name: str, origin: str, args: dict[str, Any], result: ToolResult) -> None:
@@ -379,19 +473,19 @@ class Agent1Service:
              json.dumps(result.model_dump(mode="json"), sort_keys=True), self.clock().isoformat()),
         )
 
-    def _response(self, conv_id: str) -> dict[str, Any]:
+    def _response(self, conv_id: str, calls_before: int) -> dict[str, Any]:
         last = self.conn.execute(
             "SELECT seq, actor, content, created_at FROM messages WHERE conversation_id = ? ORDER BY seq DESC LIMIT 1",
             (conv_id,),
         ).fetchone()
         tool_rows = self.conn.execute(
-            "SELECT tool_name, origin, status, error_code FROM tool_calls WHERE conversation_id = ? "
-            "ORDER BY seq DESC LIMIT 20",
-            (conv_id,),
+            "SELECT tool_name, origin, status, error_code FROM tool_calls WHERE conversation_id = ? AND seq > ? "
+            "ORDER BY seq",
+            (conv_id, calls_before),
         ).fetchall()
         return {
             "conversation_id": conv_id,
             "reply": dict(last),
             "pending_action": self._pending_view(conv_id),
-            "tool_calls": [dict(r) for r in reversed(tool_rows)],
+            "tool_calls": [dict(r) for r in tool_rows],
         }

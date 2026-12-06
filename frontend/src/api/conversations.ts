@@ -1,3 +1,4 @@
+import { failureMessage } from "./http";
 export interface ScenarioSummary {
   scenario_id: string;
   flow: string;
@@ -17,6 +18,10 @@ export interface PendingAction {
   action_type: "payment" | "transfer";
   amount: string;
   expires_at: string;
+  /** Account the money leaves, e.g. "Everyday Checking (••••1001)". From the database, like the confirmation text. */
+  source: string;
+  /** Card or account the money goes to. */
+  target: string;
 }
 
 export interface ConversationView {
@@ -52,7 +57,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = body?.detail;
-    throw new ApiError(detail?.code ?? "HTTP_ERROR", detail?.message ?? `Request failed (${response.status})`,
+    throw new ApiError(detail?.code ?? "HTTP_ERROR", detail?.message ?? failureMessage(response.status),
       response.status);
   }
   return body as T;
@@ -75,6 +80,11 @@ export function sendMessage(conversationId: string, content: string): Promise<Se
     method: "POST",
     body: JSON.stringify({ content }),
   });
+}
+
+/** Ends the conversation: it becomes reviewable in Annotation, and any pending approval expires. */
+export function completeConversation(conversationId: string): Promise<ConversationView> {
+  return request<ConversationView>(`/api/conversations/${encodeURIComponent(conversationId)}/complete`, { method: "POST" });
 }
 
 export function getConversation(conversationId: string): Promise<ConversationView> {

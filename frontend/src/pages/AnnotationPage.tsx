@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ReviewApiError,
+  approveReview,
   emptyPayload,
   getReviewCase,
   listReviewCases,
@@ -11,21 +12,28 @@ import {
   submitReview,
   type CaseDetail,
   type RatingValue,
+  type ReviewCounts,
   type ReviewPayload,
   type ReviewQueueItem,
   type ReviewResult,
 } from "../api/review";
-import { EmptyState, ErrorState, LoadingState, StatusPill, type Tone } from "../components/shared";
+import { EmptyState, ErrorState, LoadingState, SourceLabel, StatusPill, type Tone } from "../components/shared";
+import { GoldDatasetView } from "./GoldDatasetView";
 import { PageHeader } from "./PageHeader";
+import { provenance } from "../api/labels";
 
 const TECHNICAL = ["factual_accuracy", "hallucination_free", "consistency", "tool_trajectory"];
 const SCORED = ["relevance", "tone_professionalism"];
-const STATUS_TONE: Record<string, Tone> = { not_started: "neutral", draft: "warn", submitted: "ok" };
-const STATUS_TEXT: Record<string, string> = { not_started: "Not started", draft: "Draft", submitted: "Submitted" };
+const STATUS_TONE: Record<string, Tone> = { not_started: "neutral", draft: "warn", submitted: "ok", approved: "ok" };
+const STATUS_TEXT: Record<string, string> = {
+  not_started: "Not started", draft: "Draft", submitted: "Submitted", approved: "Approved",
+};
+const SIMPLIFIED_NOTE = "Simplified workflow: as the demo reviewer you approve your own submitted review. " +
+  "Approval freezes it, with its evidence, as an immutable gold record.";
 
 function Queue({ items, counts, selected }: {
   items: ReviewQueueItem[];
-  counts: { total: number; not_started: number; draft: number; submitted: number };
+  counts: ReviewCounts;
   selected: string | null;
 }) {
   const [, setParams] = useSearchParams();
@@ -33,7 +41,7 @@ function Queue({ items, counts, selected }: {
     <section className="agent-setup" aria-labelledby="queue-heading">
       <h2 id="queue-heading" className="section-title">Review queue</h2>
       <p className="muted">
-        {counts.submitted} submitted · {counts.draft} draft · {counts.not_started} not started
+        {counts.approved} approved · {counts.submitted} submitted · {counts.draft} draft · {counts.not_started} not started
       </p>
       <ul className="conversation-list">
         {items.map((c) => (
@@ -47,7 +55,8 @@ function Queue({ items, counts, selected }: {
               <span>{c.title}</span>
               <span className="muted">
                 <StatusPill tone={STATUS_TONE[c.review_status]}>{STATUS_TEXT[c.review_status]}</StatusPill>
-                {c.fixture_label ? ` · ${c.fixture_label.split(":")[0]}` : ""}
+                {c.gold_versions ? ` · gold v${c.gold_versions}` : ""}
+                {" "}<StatusPill tone={provenance(c).tone}>{provenance(c).text}</StatusPill>
               </span>
             </button>
           </li>
@@ -63,6 +72,10 @@ function Evidence({ detail }: { detail: CaseDetail }) {
   return (
     <section className="agent-chat" aria-labelledby="transcript-heading">
       <h2 id="transcript-heading" className="section-title">{detail.title}</h2>
+      <p className="muted provenance-line">
+        <StatusPill tone={provenance(detail).tone}>{provenance(detail).text}</StatusPill>{" "}
+        {provenance(detail).detail}
+      </p>
       {detail.ground_truth ? (
         <div className="ground-truth">
           <p><strong>Expected behavior:</strong> {detail.ground_truth.expected_behavior}</p>
@@ -94,7 +107,12 @@ function Evidence({ detail }: { detail: CaseDetail }) {
   );
 }
 
-function ReviewForm({ detail, onChanged }: { detail: CaseDetail; onChanged: (d: CaseDetail) => void }) {
+function ReviewForm({ detail, notice, onChanged }: {
+  detail: CaseDetail;
+  /** Message from the action that reloaded this case; the form remounts on reload, so the page keeps it. */
+  notice: string | null;
+  onChanged: (d: CaseDetail, notice?: string) => void;
+}) {
   const metricKeys = Object.keys(detail.metric_labels);
   const [payload, setPayload] = useState<ReviewPayload>(() => ({
     ...emptyPayload(metricKeys), ...detail.review.payload,
@@ -102,11 +120,11 @@ function ReviewForm({ detail, onChanged }: { detail: CaseDetail; onChanged: (d: 
   }));
   const [revision, setRevision] = useState(detail.review.revision);
   const [status, setStatus] = useState(detail.review.status);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(notice);
   const [problems, setProblems] = useState<string[]>([]);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
-  const locked = status === "submitted";
+  const locked = status === "submitted" || status === "approved";
 
   const setRating = (key: string, patch: Partial<RatingValue>) =>
     setPayload((p) => ({ ...p, ratings: { ...p.ratings, [key]: { ...p.ratings[key], ...patch } } }));
@@ -157,11 +175,31 @@ function ReviewForm({ detail, onChanged }: { detail: CaseDetail; onChanged: (d: 
       const done = await submitReview(detail.conversation_id, saved);
       setRevision(done.revision);
       setStatus(done.status);
-      setMessage("Review submitted. It is locked until you reopen it.");
+      const note = "Review submitted. It is locked until you reopen it.";
+      setMessage(note);
       setProblems([]);
-      onChanged(await getReviewCase(detail.conversation_id));
+      onChanged(await getReviewCase(detail.conversation_id), note);
     } catch (e) {
       handleError(e, "The review could not be submitted.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approve = async () => {
+    setBusy(true);
+    try {
+      const done = await approveReview(detail.conversation_id, revision);
+      setStatus(done.review.status);
+      const note = done.created
+        ? `Approved as gold record ${done.gold.gold_id} (version ${done.gold.version}).`
+        : `Already approved as gold record ${done.gold.gold_id} (version ${done.gold.version}).`;
+      setMessage(note);
+      setProblems([]);
+      setConflict(false);
+      onChanged(await getReviewCase(detail.conversation_id), note);
+    } catch (e) {
+      handleError(e, "The review could not be approved.");
     } finally {
       setBusy(false);
     }
@@ -173,7 +211,9 @@ function ReviewForm({ detail, onChanged }: { detail: CaseDetail; onChanged: (d: 
       const reopened = await reopenReview(detail.conversation_id, revision);
       setRevision(reopened.revision);
       setStatus(reopened.status);
-      setMessage("Review reopened for editing.");
+      setMessage(status === "approved"
+        ? "Review reopened. Its gold record stays; approving again adds a new version."
+        : "Review reopened for editing.");
     } catch (e) {
       handleError(e, "The review could not be reopened.");
     } finally {
@@ -256,6 +296,9 @@ function ReviewForm({ detail, onChanged }: { detail: CaseDetail; onChanged: (d: 
       </fieldset>
 
       <div className="review-actions">
+        {status === "submitted" ? (
+          <button type="button" className="button" disabled={busy} onClick={approve}>Approve as gold</button>
+        ) : null}
         {locked ? (
           <button type="button" className="button" disabled={busy} onClick={reopen}>Reopen to edit</button>
         ) : (
@@ -276,7 +319,16 @@ function ReviewForm({ detail, onChanged }: { detail: CaseDetail; onChanged: (d: 
           Reload the latest version
         </button>
       ) : null}
-      <p className="muted">Status: {STATUS_TEXT[status]} · revision {revision}</p>
+      {status === "submitted" ? <p className="muted">{SIMPLIFIED_NOTE}</p> : null}
+      {detail.gold ? (
+        <p className="gold-note">
+          Gold record {detail.gold.gold_id} · version {detail.gold.version}
+          {detail.gold.versions > 1 ? ` of ${detail.gold.versions}` : ""} · human verdict {detail.gold.human_verdict}
+          {" · "}
+          <Link to={`/annotation?view=gold&gold=${encodeURIComponent(detail.gold.gold_id)}`}>View gold record</Link>
+        </p>
+      ) : null}
+      <p className="muted">Review status: {STATUS_TEXT[status]} · revision {revision}</p>
     </form>
   );
 }
@@ -302,12 +354,16 @@ function AutomatedReveal({ detail, onReveal }: { detail: CaseDetail; onReveal: (
 
 /** Human review. Reviewers rate from the transcript and trace; automated results stay hidden until requested. */
 export function AnnotationPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const selected = params.get("case");
+  const view = params.get("view") === "gold" ? "gold" : "review";
   const [queue, setQueue] = useState<Awaited<ReturnType<typeof listReviewCases>> | null>(null);
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A failed case load is tied to the case it was for, so choosing another case clears it.
+  const [caseFailed, setCaseFailed] = useState<{ id: string; message: string } | null>(null);
   const [reveal, setReveal] = useState(false);
+  const [notice, setNotice] = useState<{ caseId: string; text: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -330,33 +386,51 @@ export function AnnotationPage() {
     let active = true;
     getReviewCase(selected, reveal)
       .then((d) => { if (active) setDetail(d); })
-      .catch(() => { if (active) setError("This case could not be loaded."); });
+      .catch((e: unknown) => {
+        if (active) setCaseFailed({ id: selected, message: e instanceof Error ? e.message : "This case could not be loaded." });
+      });
     return () => { active = false; };
   }, [selected, reveal]);
 
-  const refresh = async (d: CaseDetail) => {
+  const refresh = async (d: CaseDetail, text?: string) => {
+    setNotice(text ? { caseId: d.conversation_id, text } : null);
     setDetail(d);
     setQueue(await listReviewCases());
   };
 
   return (
     <>
-      <PageHeader title="Annotation & Gold" description="Rate completed conversations independently of the automated evaluation." />
-      {error ? <ErrorState title="Review unavailable" detail={error} /> : null}
-      {!queue && !error ? <LoadingState label="Loading review queue…" /> : null}
-      {queue ? (
+      <PageHeader title="Annotation & Gold" description="Rate completed conversations independently of the automated evaluation."
+        meta={<SourceLabel>Cases: illustrative seeded examples plus your completed runs, each tagged with its source</SourceLabel>} />
+      <nav className="view-switch" aria-label="Annotation views">
+        <button type="button" className="view-switch__item" aria-current={view === "review" ? "page" : undefined}
+          onClick={() => setParams({})}>
+          Review queue{queue ? ` (${queue.counts.total})` : ""}
+        </button>
+        <button type="button" className="view-switch__item" aria-current={view === "gold" ? "page" : undefined}
+          onClick={() => setParams({ view: "gold" })}>
+          Gold dataset{queue ? ` (${queue.counts.approved} approved)` : ""}
+        </button>
+      </nav>
+      {view === "gold" ? <GoldDatasetView /> : null}
+      {view === "review" && error ? <ErrorState title="Review unavailable" detail={error} retry /> : null}
+      {view === "review" && !queue && !error ? <LoadingState label="Loading review queue…" /> : null}
+      {view === "review" && queue ? (
         <div className="review-layout">
           <Queue items={queue.cases} counts={queue.counts} selected={selected} />
           {!selected ? (
             <EmptyState title="Select a case">
               <p>Choose a case to read its transcript and rate it.</p>
             </EmptyState>
-          ) : detail ? (
+          ) : caseFailed?.id === selected ? (
+            <ErrorState title="Case unavailable" detail={`${caseFailed.message} Choose a case from the queue.`} />
+          ) : detail && detail.conversation_id === selected ? (
             <>
               <Evidence detail={detail} />
               <aside className="agent-side" aria-label="Rating">
                 <AutomatedReveal detail={detail} onReveal={() => setReveal(true)} />
-                <ReviewForm key={`${detail.conversation_id}-${detail.review.revision}`} detail={detail} onChanged={refresh} />
+                <ReviewForm key={`${detail.conversation_id}-${detail.review.revision}-${detail.review.status}`} detail={detail}
+                  notice={notice?.caseId === detail.conversation_id ? notice.text : null} onChanged={refresh} />
               </aside>
             </>
           ) : <LoadingState label="Loading case…" />}

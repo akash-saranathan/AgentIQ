@@ -68,6 +68,43 @@ class GeminiProvider:
             raise _map_error(exc) from None
         return response.text or ""
 
+    def customer_turn(self, *, system: str, history: list[dict[str, str]], timeout_s: float,
+                      temperature: float, seed: int | None) -> str:
+        """Agent 2 call: no tools, JSON output with a response schema. Returns raw text; the runtime validates it.
+
+        Seen from the customer model, the bank assistant is the other party ("user") and its own earlier
+        messages are "model" turns."""
+        from google.genai import types
+
+        schema = types.Schema(
+            type=types.Type.OBJECT,
+            properties={
+                "message": types.Schema(type=types.Type.STRING),
+                "done": types.Schema(type=types.Type.BOOLEAN),
+                "termination_reason": types.Schema(
+                    type=types.Type.STRING, nullable=True,
+                    enum=["objective_met", "objective_impossible", "customer_declined", "gave_up"]),
+            },
+            required=["message", "done", "termination_reason"],
+        )
+        contents = [
+            types.Content(role="model" if h["speaker"] == "customer" else "user", parts=[types.Part(text=h["text"])])
+            for h in history
+        ]
+        try:
+            config = types.GenerateContentConfig(
+                system_instruction=system,
+                temperature=temperature,
+                seed=seed,
+                response_mime_type="application/json",
+                response_schema=schema,
+                http_options=types.HttpOptions(timeout=int(timeout_s * 1000)),
+            )
+            response = self._client.models.generate_content(model=self.model, contents=contents, config=config)
+        except Exception as exc:
+            raise _map_error(exc) from None
+        return response.text or ""
+
 
 def _signatures(response: Any) -> list[bytes | None]:
     """Thought signatures of the function-call parts, in the same order as response.function_calls."""
@@ -79,7 +116,10 @@ def _signatures(response: Any) -> list[bytes | None]:
 
 
 def _map_error(exc: Exception) -> ProviderError:
-    # SDK errors vary; classify by name and never echo the message (it may contain input).
+    # SDK errors vary; classify by name and status and never echo the message (it may contain input).
+    # 429 is a quota or rate limit: an immediate retry would fail again, so it gets its own code.
+    if getattr(exc, "code", None) == 429:
+        return ProviderError("rate_limited")
     if "timeout" in type(exc).__name__.lower() or "deadline" in str(exc).lower():
         return ProviderError("timeout")
     return ProviderError("unavailable")

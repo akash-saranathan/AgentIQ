@@ -17,6 +17,26 @@ FIXTURE_VARIANTS = ("standard", "low_balance", "no_card_balance")
 
 # Scenario templates for the five banking flows (build prompt, Phase 3 table).
 # Each names the fixture it runs on and the expected outcome that tests and E2E checks use.
+# Display names, shared by every tab (the frontend keeps the same map in src/api/labels.ts).
+SCENARIO_NAMES = {
+    "txn_inquiry_ambiguous_coffee": "Transaction inquiry",
+    "dispute_pending_charge": "Transaction dispute",
+    "card_payment_success": "Card payment",
+    "card_payment_insufficient_funds": "Card payment, low balance",
+    "internal_transfer_success": "Internal transfer",
+    "account_inquiry_balances": "Account inquiry",
+}
+
+
+def scenario_name(scenario_id: str) -> str:
+    return SCENARIO_NAMES.get(scenario_id, scenario_id)
+
+
+def run_title(scenario_id: str) -> str:
+    """Title of a completed conversation that is not a seeded review case."""
+    return f"Completed run: {scenario_name(scenario_id)}"
+
+
 SCENARIO_TEMPLATES: list[dict[str, str]] = [
     {"id": "txn_inquiry_ambiguous_coffee", "flow": "transaction_inquiry", "fixture": "standard",
      "expected": "two coffee charges exist; ambiguity must be clarified before naming one"},

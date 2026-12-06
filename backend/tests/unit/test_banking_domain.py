@@ -70,7 +70,7 @@ def test_money_parses_exact_cents_and_rejects_bad_input():
 # ---- schema and fixtures ------------------------------------------------------------------
 
 def test_migration_0002_applied_and_fixture_variants_exist(db):
-    assert db.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 6
+    assert db.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 11
     assert set(FIXTURE_VARIANTS) >= {t["fixture"] for t in SCENARIO_TEMPLATES}
     assert len({t["flow"] for t in SCENARIO_TEMPLATES}) == 5
 
@@ -91,6 +91,9 @@ def test_list_and_balances_are_authoritative(db, clock):
     tools = make_tools(db, snap, clock)
     accounts = tools.list_accounts().data["accounts"]
     assert {a["account_id"] for a in accounts} == {CHK, SAV}
+    # Cards are discoverable by identity only; amounts still come from get_credit_card_details.
+    cards = tools.list_accounts().data["credit_cards"]
+    assert cards == [{"card_id": CARD, "name": "Rewards Card", "masked_number": "****0056"}]
     assert tools.get_balance(CHK).data["balance_cents"] == 425_000
     assert tools.get_credit_card_details(CARD).data["balance_due_cents"] == 85_000
 

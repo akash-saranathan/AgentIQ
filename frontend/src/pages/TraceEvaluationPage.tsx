@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { eventLabel, fetchTrace, listConversations, type ConversationListItem, type TraceEvent, type TraceView } from "../api/trace";
-import { EmptyState, ErrorState, LoadingState, MetricTile, StatusPill, type Tone } from "../components/shared";
+import { provenance, scenarioName } from "../api/labels";
+import { EmptyState, ErrorState, LoadingState, MetricTile, SourceLabel, StatusPill, type Tone } from "../components/shared";
 import { EvaluationPanel } from "./EvaluationPanel";
 import { PageHeader } from "./PageHeader";
 
@@ -61,7 +62,7 @@ function EventRow({ event }: { event: TraceEvent }) {
   );
 }
 
-/** Tab 2: what happened in a conversation. The evaluation panel arrives in Phase 5. */
+/** Tab 2: what happened in a conversation (the trace) and how it scored (the evaluation panel). */
 export function TraceEvaluationPage() {
   const [params, setParams] = useSearchParams();
   const selected = params.get("conversation");
@@ -102,12 +103,13 @@ export function TraceEvaluationPage() {
       <PageHeader
         title="Trace & Evaluation"
         description="Every observable step of a conversation: messages, tool attempts and outcomes, guard decisions and state changes."
+        meta={<SourceLabel>Conversations: live chats, offline replays and illustrative seeded cases, each tagged</SourceLabel>}
       />
       <div className="trace-layout">
         <section className="agent-setup" aria-labelledby="list-heading">
           <h2 id="list-heading" className="section-title">Conversations</h2>
           {conversations === null && !listError ? <LoadingState label="Loading conversations…" /> : null}
-          {listError ? <ErrorState title="Conversations unavailable" detail={listError} /> : null}
+          {listError ? <ErrorState title="Conversations unavailable" detail={listError} retry /> : null}
           {conversations && conversations.length === 0 ? (
             <EmptyState title="No conversations yet">
               <p>Start one on the <Link to="/banking-agent">Banking Agent</Link> tab.</p>
@@ -122,8 +124,12 @@ export function TraceEvaluationPage() {
                   aria-current={selected === c.id ? "true" : undefined}
                   onClick={() => setParams({ conversation: c.id })}
                 >
-                  <span>{c.id}</span>
-                  <span className="muted">{c.status} · {c.event_count} events</span>
+                  <span>{scenarioName(c.scenario_id)}</span>{" "}
+                  <span className="muted conversation-list__id">{c.id}</span>{" "}
+                  <span className="muted">
+                    <StatusPill tone={provenance(c).tone}>{provenance(c).text}</StatusPill>
+                    {` · ${c.status} · ${c.event_count} events`}
+                  </span>
                 </button>
               </li>
             ))}
@@ -140,6 +146,20 @@ export function TraceEvaluationPage() {
           ) : null}
           {selected && trace ? (
             <>
+              {trace.conversation ? (
+                <p className="muted provenance-line">
+                  <StatusPill tone={provenance(trace.conversation).tone}>{provenance(trace.conversation).text}</StatusPill>{" "}
+                  {scenarioName(trace.conversation.scenario_id)} · {trace.conversation.status} ·{" "}
+                  {provenance(trace.conversation).detail}
+                  {trace.conversation.runtime_mode === "live_model" ? ` Model: ${trace.conversation.model_id}.` : ""}
+                  {" "}
+                  {trace.conversation.status === "completed" ? (
+                    <Link to={`/annotation?case=${encodeURIComponent(trace.conversation_id)}`}>Review in Annotation</Link>
+                  ) : (
+                    <span>Still active: end it in Banking Agent before it can be reviewed.</span>
+                  )}
+                </p>
+              ) : null}
               <div className="metric-row">
                 <MetricTile label="Tool attempts" value={trace.counts.tool_attempts} />
                 <MetricTile label="Tool successes" value={trace.counts.tool_successes} />
@@ -165,8 +185,17 @@ export function TraceEvaluationPage() {
         </section>
 
         <aside className="agent-side" aria-labelledby="eval-heading">
-          {selected ? (
+          {selected && trace ? (
             <EvaluationPanel key={selected} conversationId={selected} />
+          ) : selected && !traceError ? (
+            <h2 id="eval-heading" className="section-title">Evaluation</h2>
+          ) : selected ? (
+            <>
+              <h2 id="eval-heading" className="section-title">Evaluation</h2>
+              <EmptyState title="Nothing to evaluate">
+                <p>This conversation could not be found. Choose one from the list.</p>
+              </EmptyState>
+            </>
           ) : (
             <>
               <h2 id="eval-heading" className="section-title">Evaluation</h2>

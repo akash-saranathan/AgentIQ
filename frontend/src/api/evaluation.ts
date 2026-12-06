@@ -1,3 +1,4 @@
+import { failureMessage } from "./http";
 export type Verdict = "PASS" | "FAIL" | "INCOMPLETE";
 export type MetricStatus = "pass" | "fail" | "na" | "unavailable" | "error";
 
@@ -33,7 +34,7 @@ async function request<T>(path: string, method: "GET" | "POST"): Promise<T> {
   const response = await fetch(path, { method, headers: { Accept: "application/json" } });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(body?.detail?.message ?? `Request failed (${response.status})`);
+    throw new Error(body?.detail?.message ?? failureMessage(response.status));
   }
   return body as T;
 }

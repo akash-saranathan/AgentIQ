@@ -19,6 +19,11 @@ def test_trace_endpoint_returns_ordered_events_and_counts(tmp_path):
         client.post(f"/api/conversations/{cid}/messages", json={"content": "balance?"})
         trace = client.get(f"/api/conversations/{cid}/trace").json()
     assert trace["integrity"]["ok"] is True
+    # Provenance travels with the trace.
+    assert trace["conversation"]["scenario_id"] == "account_inquiry_balances"
+    assert trace["conversation"]["environment"] == "manual_demo"
+    assert trace["conversation"]["runtime_mode"] in ("live_model", "offline_fixture")
+    assert trace["conversation"]["status"] == "active"
     seqs = [e["seq"] for e in trace["events"]]
     assert seqs == sorted(seqs) and seqs[0] == 1
     assert trace["counts"]["tool_attempts"] == 1 and trace["counts"]["tool_successes"] == 1
@@ -33,6 +38,8 @@ def test_unknown_trace_returns_404_and_list_shows_conversations(tmp_path):
         listed = client.get("/api/conversations").json()["conversations"]
     assert [c["id"] for c in listed] == [cid]
     assert listed[0]["event_count"] >= 1
+    assert listed[0]["environment"] == "manual_demo" and listed[0]["fixture_label"] is None
+    assert "model_id" in listed[0]
 
 
 def test_complete_then_message_and_complete_again_are_refused(tmp_path):

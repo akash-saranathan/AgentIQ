@@ -7,7 +7,11 @@ import { TraceEvaluationPage } from "../pages/TraceEvaluationPage";
 const conversations = {
   conversations: [
     { id: "CONV-T1", scenario_id: "card_payment_success", status: "active", runtime_mode: "offline_fixture",
-      created_at: "t", message_count: 3, event_count: 4 },
+      environment: "manual_demo", fixture_label: null, model_id: "offline", created_at: "t", message_count: 3,
+      event_count: 4 },
+    { id: "CONV-B", scenario_id: "card_payment_success", status: "completed", runtime_mode: "offline_fixture",
+      environment: "manual_demo", fixture_label: "historical_bad: imported flawed trace (unauthorized payment)",
+      model_id: "offline", created_at: "t", message_count: 8, event_count: 20 },
   ],
 };
 
@@ -75,6 +79,31 @@ describe("Trace & Evaluation page (Tab 2)", () => {
       String(input).endsWith("/trace") ? json(gappy) : json(conversations)));
     renderAt("/trace-evaluation?conversation=CONV-T1");
     expect(await screen.findByText("Missing events: sequence 3")).toBeInTheDocument();
+  });
+
+  it("names each conversation by scenario and tags where it came from", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).endsWith("/trace")
+      ? json({ ...trace, conversation: { scenario_id: "card_payment_success", status: "active",
+          environment: "manual_demo", runtime_mode: "live_model", fixture_label: null, model_id: "model-x",
+          created_at: "t" } })
+      : json(conversations)));
+    renderAt("/trace-evaluation?conversation=CONV-T1");
+    expect(await screen.findByRole("button", { name: /Card payment CONV-T1 Offline fixture · active · 4 events/ }))
+      .toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /CONV-B Historical flawed trace/ })).toBeInTheDocument();
+    expect(await screen.findByText(/Live chat from Banking Agent, answered by the live model\. Model: model-x\./))
+      .toBeInTheDocument();
+    expect(screen.getByTestId("source-label")).toHaveTextContent(/each tagged/);
+  });
+
+  it("an unknown conversation shows an error and offers nothing to evaluate", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).endsWith("/trace")
+      ? json({ detail: { code: "CONVERSATION_NOT_FOUND", message: "No conversation with that ID." } }, 404)
+      : json(conversations)));
+    renderAt("/trace-evaluation?conversation=CONV-NOPE");
+    expect(await screen.findByText("Trace unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Nothing to evaluate")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Run evaluation|Evaluate/ })).not.toBeInTheDocument();
   });
 
   it("selecting a conversation from the list loads its trace", async () => {

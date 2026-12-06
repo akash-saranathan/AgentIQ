@@ -171,8 +171,10 @@ def run_judge(judge: JudgeProvider | None, bundle: dict[str, Any], keys: tuple[s
         except ProviderError as exc:
             if exc.code == "invalid_output":
                 continue
-            reason = "The judge timed out, so this semantic metric was not scored." if exc.code == "timeout" \
-                else "The judge model was unavailable, so this semantic metric was not scored."
+            reason = {
+                "timeout": "The judge timed out, so this semantic metric was not scored.",
+                "rate_limited": "The judge model's usage limit was reached, so this semantic metric was not scored.",
+            }.get(exc.code, "The judge model was unavailable, so this semantic metric was not scored.")
             return _all(keys, "unavailable", reason)
         parsed = parse_judge_output(raw, keys, known_ids)
         if parsed is not None:

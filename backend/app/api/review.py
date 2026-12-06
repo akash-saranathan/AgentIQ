@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.agents.banking_agent import ConversationNotFound
-from backend.app.annotation import service
+from backend.app.annotation import gold, service
 from backend.app.annotation.seed import seed_illustrative_cases
 from backend.app.evaluation.engine import list_evaluations
 from backend.app.storage.db import connect
@@ -57,6 +57,8 @@ def _map_errors(exc: Exception) -> HTTPException:
         return _error(409, "REVIEW_LOCKED", "This review is submitted. Reopen it to make changes.")
     if isinstance(exc, service.ReviewIncomplete):
         return _error(422, "REVIEW_INCOMPLETE", "The review is not complete yet.", problems=exc.problems)
+    if isinstance(exc, gold.ReviewNotSubmitted):
+        return _error(409, "REVIEW_NOT_SUBMITTED", "Only a submitted review can be approved. Submit it first.")
     raise exc
 
 
@@ -140,6 +142,19 @@ def reopen(conversation_id: str, body: RevisionIn, request: Request) -> dict[str
         return service.reopen(conn, conversation_id, body.base_revision)
     except (ConversationNotFound, service.ReviewNotFound, service.RevisionConflict,
             service.ReviewLocked) as exc:
+        raise _map_errors(exc) from None
+    finally:
+        conn.close()
+
+
+@router.post("/cases/{conversation_id}/approve")
+def approve(conversation_id: str, body: RevisionIn, request: Request) -> dict[str, Any]:
+    """Approve a submitted review and create its immutable gold record (simplified demo-reviewer workflow)."""
+    conn = connect(request.app.state.settings.database_path)
+    try:
+        return gold.approve(conn, conversation_id, body.base_revision)
+    except (ConversationNotFound, service.ReviewNotFound, service.RevisionConflict,
+            gold.ReviewNotSubmitted) as exc:
         raise _map_errors(exc) from None
     finally:
         conn.close()

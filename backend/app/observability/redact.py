@@ -11,7 +11,10 @@ MAX_DEPTH = 6
 _SECRET_KEY = re.compile(r"(api[_-]?key|secret|token|password|authorization|credential)", re.IGNORECASE)
 # Private reasoning is never recorded, even if a field with such a name appears.
 _REASONING_KEY = re.compile(r"(reasoning|thought|chain[_-]?of[_-]?thought|scratchpad)", re.IGNORECASE)
-_LONG_NUMBER = re.compile(r"\b\d{9,19}\b")
+# A bare run of 9-19 digits looks like an account or card number. Not when it is part of an identifier such as
+# "ACT-6632268388": generated IDs are random hex and about 1 in 100 is all digits; masking those broke the link
+# between a trace and its records (found in Phase 13: the cause of an intermittent test failure).
+_LONG_NUMBER = re.compile(r"(?<![\w-])\d{9,19}(?![\w-])")
 
 
 def _mask_numbers(text: str) -> str:
