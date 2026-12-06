@@ -4,7 +4,7 @@ A guided tour of AgentIQ's seven tabs, about 20 minutes. It follows one story: a
 
 ## Before you start
 
-1. Set up and start the app as in the [README](../README.md): backend on port 8000, frontend on <http://127.0.0.1:5173>.
+1. Set up and start the app as in the [README](../README.md): backend on port 8000, frontend on <http://localhost:5173>.
 2. Decide on the mode. **With a key** in `.env`, every step works. **Without one**, Tab 1 chat, the judge, Tab 4's sample message and live runs in Tab 5 are unavailable; each step below says what to show instead. Say which mode you are in at the start, and point at the source label under each page title: every screen says where its data comes from.
 3. For a clean start, click **Reset demo data…** at the bottom of the sidebar and confirm. Opening Tabs 6 and 7 once before the demo builds their datasets (about 10 seconds each), so they open at once later.
 

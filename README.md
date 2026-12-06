@@ -94,7 +94,7 @@ Restart the backend after editing `.env`; it reads the file at startup. The head
 | Service | Address |
 |---|---|
 | Backend API (FastAPI) | <http://127.0.0.1:8000> (health check: `/api/health`) |
-| Frontend (Vite development server) | <http://127.0.0.1:5173>; it forwards `/api` to the backend |
+| Frontend (Vite development server) | <http://localhost:5173>; it forwards `/api` to the backend |
 
 ## Running the application
 
@@ -107,10 +107,10 @@ python -m uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 
 
 # Terminal 2: frontend
 cd frontend
-npm run dev -- --host 127.0.0.1
+npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. The header shows `API: ok` when the backend is reachable. For a guided tour of all seven tabs, follow the [demo script](docs/DEMO_SCRIPT.md).
+Open <http://localhost:5173>. The header shows `API: ok` when the backend is reachable. For a guided tour of all seven tabs, follow the [demo script](docs/DEMO_SCRIPT.md).
 
 ## Offline and live mode
 
@@ -154,6 +154,14 @@ npx playwright test
 
 The browser tests run on two viewports (1440 and 1280 px wide). Delete `data/e2e.db` to start them from an empty database again. Live checks (a real chat, a payment approval, the live judge, live agent-to-agent runs) are not part of these commands: they need a key and spend model quota. Their results are recorded in the status log.
 
+The opt-in live smoke test makes one balance question, one payment with approval and one judge call against the real model, at most 14 model calls, on a temporary database. It also checks that the key never appears in responses, logs or storage. It is skipped unless you switch it on:
+
+```powershell
+$env:AGENTIQ_LIVE_SMOKE = "1"
+python -m pytest backend/tests/live -v -s
+Remove-Item Env:AGENTIQ_LIVE_SMOKE
+```
+
 ## Troubleshooting
 
 | Problem | What to do |
@@ -161,6 +169,7 @@ The browser tests run on two viewports (1440 and 1280 px wide). Delete `data/e2e
 | The header shows the API as unreachable, or a page says "Could not reach the API" | Start the backend (Terminal 1) and check <http://127.0.0.1:8000/api/health>. Then use the page's **Try again** button. |
 | `Activate.ps1 cannot be loaded because running scripts is disabled` | Run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` in that terminal, or call `.\.venv\Scripts\python.exe` directly instead of activating. |
 | `Port 5173 is in use` or the backend cannot bind port 8000 | Another copy is running. Stop it, or find it with `Get-NetTCPConnection -LocalPort 8000 -State Listen` and stop that process. |
+| Every page at port 5173 is `404` or "This localhost page can't be found" | Vite was given an extra argument it read as the folder to serve: in PowerShell, `npm run dev -- --host 127.0.0.1` loses the `--`. Stop it and run plain `npm run dev`. |
 | Vite warns about the Node.js version | Node 22.12 or later removes the warning; 22.11 works. |
 | Tab 1 says no live model is configured although `.env` has a key | Restart the backend; check that provider, model and key are all set and that `LLM_OFFLINE` is not set in that terminal. |
 | A reply fails with `PROVIDER_RATE_LIMITED` | The model's daily free quota is used up. Wait for the reset, or use offline mode. `PROVIDER_UNAVAILABLE` usually means a wrong key or no network. |

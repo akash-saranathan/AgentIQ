@@ -52,7 +52,7 @@ This file is the single place to see what is done and what is not. Every piece o
 
 - [ ] Phase 12: Tab 1 polish: payment details shown once (prompt-1.1 written; verify in the live flows)
 - [ ] Phase 12: five flows live with 4–5 exchanges (spends model calls: ask the owner first, after the quota check)
-- [ ] Phase 13: live smoke test (spends model calls: ask the owner first)
+- [ ] Phase 13: live smoke test (written 2026-12-06: `backend/tests/live/test_live_smoke.py`, skipped unless `AGENTIQ_LIVE_SMOKE=1`, at most 14 model calls; running it needs the owner's go-ahead)
 
 - [ ] Owner: check the Flash-Lite daily quota in AI Studio (Phase 9 used 2 live runs, 16 model calls, with no rate limit)
 
@@ -62,6 +62,7 @@ This file is the single place to see what is done and what is not. Every piece o
 Finished tasks, newest first.
 
 **2026-12-06**
+- [x] Found while running the app by hand: in PowerShell, the README's `npm run dev -- --host 127.0.0.1` loses the `--`, so Vite read `127.0.0.1` as the folder to serve and every page was 404. README, troubleshooting and demo script now use plain `npm run dev` and <http://localhost:5173> (the browser tests start Vite through a shell and were not affected)
 - [x] Tracker brought in line with PR #3: the two finished Phase 14 tasks removed from Current work, sub-task count restored to the progress line (471 of 493)
 - [x] Phase 14 closed offline (PR #3, `phase-14-enhancements`, merged into `main`): rehearsal from a fresh clone of `main` using only the README (install, start, backend 266, typecheck, lint, build, Vitest, browser 29 passed and 1 skipped by design, no model calls); final browser run recorded in the status log
 - [x] PR #2 (`agentiq-phases-7-14`, Phases 7–14) merged into `main`
@@ -753,7 +754,7 @@ Finished tasks, newest first.
 - [x] Frontend lint, typecheck, unit tests and build (59 unit tests)
 - [x] Playwright browser tests (29 pass; 1 skipped by design: the layout check runs on one viewport)
 - [x] `git diff --check` and clean `git status`: diff check clean; status clean after the Phases 7–14 commit (2026-12-06)
-- [ ] Opt-in live smoke test with bounded cost and redacted logs (spends model calls: needs the owner's go-ahead)
+- [ ] Opt-in live smoke test with bounded cost and redacted logs (written: `backend/tests/live/test_live_smoke.py`, budget 14 calls, checks the key never reaches responses, logs or storage; the run needs the owner's go-ahead)
 - [x] Explicit conversation-reset test (from Phase 3)
 - [x] Investigate the failures of `test_only_the_shown_proposal_stays_pending`: reproduced (8 in 500); cause: trace redaction masked IDs whose random part was all digits; fixed, 0 in 1,000
 - [x] Investigate the Vitest load failures right after edits: not reproduced in 6 runs right after edits with the dev server up; Vitest now keeps its own cache so the two never share one
