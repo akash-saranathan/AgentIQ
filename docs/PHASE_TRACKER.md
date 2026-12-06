@@ -28,9 +28,9 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 11 | Simulated production monitoring | 7 | ✅ Done | 31 / 31 | 5, 7 | No |
 | 12 | End-to-end integration and polish | All | 🟡 Open items | 39 / 44 | 1–11 | Optional |
 | 13 | Testing, security and performance | — | 🟡 Open items | 34 / 36 | 12 | Opt-in |
-| 14 | Final delivery and documentation | — | 🔄 In progress | 18 / 24 | 13 | No |
+| 14 | Final delivery and documentation | — | ✅ Verified (offline) | 24 / 24 | 13 | No |
 
-**Progress:** 14 of 15 phases built (0–13) and Phase 14 mostly done: documentation, data dictionary, demo script and final screenshots are complete; the final browser run and the clean-copy rehearsal remain. Phases 12 and 13 are open only for live-model checks. 465 of 493 sub-tasks done (94%).
+**Progress:** all 15 phases (0–14) built. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 are open only for live-model checks.
 
 **Order:** 9 (chosen by the owner, done) → 10 (done) → 11 (done) → 12 → 13 → 14. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -47,7 +47,7 @@ This file is the single place to see what is done and what is not. Every piece o
 6. **Evidence goes elsewhere.** Commands, test counts and IDs go in `IMPLEMENTATION_STATUS.md`; decisions go in `DECISIONS.md`. This file only tracks tasks.
 
 ## Current work
-**Now:** Phase 14, started 2026-12-06: documentation and screenshots done; the final browser run and the clean-copy rehearsal remain. Phases 12 and 13 are open only for live-model items.
+**Now:** no offline work remains. Phase 14 closed 2026-12-06 (offline). Phases 12 and 13 are open only for live-model items.
 **Next:** the live-model items, after the owner's go-ahead.
 
 - [ ] Phase 12: Tab 1 polish: payment details shown once (prompt-1.1 written; verify in the live flows)
@@ -795,7 +795,7 @@ Finished tasks, newest first.
 - [ ] Real-model smoke test verified; no hidden failing tests (no hidden failures: the flaky test was a real bug, now fixed; the smoke test needs the live model)
 - [x] No unresolved critical issues
 
-## Phase 14 — Final delivery and documentation 🔄
+## Phase 14 — Final delivery and documentation ✅ (offline; owner's live items open)
 
 **Documentation**
 - [x] README: prerequisites, install, migrate, seed, start, test commands
@@ -804,7 +804,7 @@ Finished tasks, newest first.
 - [x] Update the plan, decisions and status log
 - [x] `docs/DATA_DICTIONARY.md`
 - [x] Screenshots of all seven tabs (`artifacts/screenshots/phase14-*.png`, 12 files, inspected)
-- [ ] Final test evidence and known blockers: backend 266 and frontend 61 unit tests, typecheck, lint and build pass after the Phase 14 changes; the final browser run is still to do
+- [x] Final test evidence and known blockers: backend 266 and frontend 61 unit tests, typecheck, lint and build pass after the Phase 14 changes; the final browser run passed offline (29 passed, 1 skipped by design)
 
 **Demo script (`docs/DEMO_SCRIPT.md`)**
 - [x] Tab 1: transaction and payment chat; safe insufficient-funds behavior
@@ -816,9 +816,9 @@ Finished tasks, newest first.
 - [x] Tab 7: deterioration, threshold alert, affected cohort, suggested investigation
 
 **Rehearsal**
-- [ ] Set up from a clean clone using only the README
-- [ ] No reliance on untracked files or hidden secrets
-- [ ] Offline functionality presented truthfully if no key is available
+- [x] Set up from a clean clone using only the README (rehearsed 2026-12-06 in a fresh clone of `origin/main`: install, start, test and offline browser run all passed; see the status log)
+- [x] No reliance on untracked files or hidden secrets (the clone had no `.env`; `.env.example` with a blank key runs offline)
+- [x] Offline functionality presented truthfully if no key is available (Tab 1 shows the live-model blocker; the browser tests check it)
 
 **Found during Phase 14 (screenshots and README, 2026-12-06)**
 - [x] Tab 2's metric table (five columns) was cut off in the narrow evaluation column; each metric is now a stacked card
@@ -828,8 +828,8 @@ Finished tasks, newest first.
 - [x] `.env.example` held a placeholder key, so a copied `.env` tried the live model with a fake key; it now runs offline as copied
 
 **Acceptance gate**
-- [ ] Reproducible setup; complete seven-tab demo; recorded test evidence
-- [ ] Clean documentation; real screenshots; explicit limitations and remaining work
+- [x] Reproducible setup; complete seven-tab demo; recorded test evidence
+- [x] Clean documentation; real screenshots; explicit limitations and remaining work
 
 ---
 
