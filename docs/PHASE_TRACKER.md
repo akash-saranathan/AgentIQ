@@ -30,7 +30,7 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 13 | Testing, security and performance | — | 🟡 Open items | 34 / 36 | 12 | Opt-in |
 | 14 | Final delivery and documentation | — | ✅ Verified (offline) | 24 / 24 | 13 | No |
 
-**Progress:** all 15 phases (0–14) built. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 are open only for live-model checks.
+**Progress:** all 15 phases (0–14) built. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 are open only for live-model checks. 471 of 493 sub-tasks done (96%).
 
 **Order:** 9 (chosen by the owner, done) → 10 (done) → 11 (done) → 12 → 13 → 14. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -53,17 +53,18 @@ This file is the single place to see what is done and what is not. Every piece o
 - [ ] Phase 12: Tab 1 polish: payment details shown once (prompt-1.1 written; verify in the live flows)
 - [ ] Phase 12: five flows live with 4–5 exchanges (spends model calls: ask the owner first, after the quota check)
 - [ ] Phase 13: live smoke test (spends model calls: ask the owner first)
-- [ ] Phase 14: rehearsal: set up from a clean copy using only the README
-- [ ] Phase 14: final full test run (backend, frontend unit, browser) and test evidence in the status log
 
 - [ ] Owner: check the Flash-Lite daily quota in AI Studio (Phase 9 used 2 live runs, 16 model calls, with no rate limit)
 
-- [ ] Phase 1: Node upgrade 22.11.0 → 22.23.5 via winget (first attempt ended without installing; a second attempt is still waiting with no output, most likely on the Windows permission prompt; `node --version` is still 22.11.0 on 2026-12-06)
+- [ ] Phase 1: Node upgrade 22.11.0 → 22.23.5 via winget (first attempt ended without installing; a second attempt is still waiting with no output, most likely on the Windows permission prompt; `node --version` is still 22.11.0 on 2026-12-06, after PR #3). Optional: the clean-clone rehearsal passed on 22.11.0 with only the expected EBADENGINE warning
 
 ## Work log
 Finished tasks, newest first.
 
 **2026-12-06**
+- [x] Tracker brought in line with PR #3: the two finished Phase 14 tasks removed from Current work, sub-task count restored to the progress line (471 of 493)
+- [x] Phase 14 closed offline (PR #3, `phase-14-enhancements`, merged into `main`): rehearsal from a fresh clone of `main` using only the README (install, start, backend 266, typecheck, lint, build, Vitest, browser 29 passed and 1 skipped by design, no model calls); final browser run recorded in the status log
+- [x] PR #2 (`agentiq-phases-7-14`, Phases 7–14) merged into `main`
 - [x] Commit of Phases 7–14 (author `kaajalkrish`, GitHub private email, set for this repository only), pushed as branch `agentiq-phases-7-14` with a pull request into `main`
 - [x] Phase 14: README rewritten (prerequisites, install, migrations and seeding, settings, ports, offline vs live, testing, troubleshooting, limitations); `docs/DATA_DICTIONARY.md` and `docs/DEMO_SCRIPT.md` written; status log, decisions (D-115, D-116) and plan updated
 - [x] Phase 14 and Phase 12: final screenshots of every tab and the key paths (12, inspected); 5 issues found and fixed (Tab 2 metric layout, raw codes on three screens, Tab 5 stale batch count, PowerShell offline switch `LLM_OFFLINE`, offline `.env.example`); backend 266, frontend 61 unit, typecheck, lint, build
