@@ -1,8 +1,14 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import { AppShell } from "../components/AppShell";
+
+function ShowLocation() {
+  const location = useLocation();
+  return <p data-testid="location">{location.pathname + location.search}</p>;
+}
 import { TABS } from "../types/tabs";
 
 const healthBody = {
@@ -34,6 +40,35 @@ describe("AgentIQ shell", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    window.sessionStorage.clear();
+  });
+
+  it("sidebar links return to where each tab was left, so a running test or a chosen conversation stays (BUG-003)", async () => {
+    const shell = (path: string) => render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="*" element={<ShowLocation />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    const first = shell("/live-testing?batch=BATCH-1&run=RUN-1");
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+    await userEvent.click(within(nav).getByRole("link", { name: /Trace & Evaluation/ }));
+    expect(screen.getByTestId("location")).toHaveTextContent("/trace-evaluation");
+    expect(within(nav).getByRole("link", { name: /Live Testing/ })).toHaveAttribute("href", "/live-testing?batch=BATCH-1&run=RUN-1");
+    expect(within(nav).getByRole("link", { name: /Pre-production/ })).toHaveAttribute("href", "/pre-production");
+    await userEvent.click(within(nav).getByRole("link", { name: /Live Testing/ }));
+    expect(screen.getByTestId("location")).toHaveTextContent("/live-testing?batch=BATCH-1&run=RUN-1");
+    first.unmount();
+
+    // A reload in this browser tab keeps the memory; a stored value can only ever be a query string.
+    window.sessionStorage.setItem("agentiq.tabLocations", JSON.stringify({ "/annotation": "//evil.example", "/live-testing": "?run=RUN-2" }));
+    shell("/banking-agent");
+    const nav2 = screen.getByRole("navigation", { name: "Primary" });
+    expect(within(nav2).getByRole("link", { name: /Annotation/ })).toHaveAttribute("href", "/annotation");
+    expect(within(nav2).getByRole("link", { name: /Live Testing/ })).toHaveAttribute("href", "/live-testing?run=RUN-2");
   });
 
   it("lists exactly the seven tabs in the specified order", () => {

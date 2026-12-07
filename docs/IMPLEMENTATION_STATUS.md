@@ -534,3 +534,16 @@ Tests: backend: the chat filter lists only Banking Agent chats and keeps earlier
 Follow-up from the owner's manual testing: two "Active" history entries opened with only the greeting, which looked like lost messages. The database showed they were empty chats (`CONV-059B10C4C4`, `CONV-EF78475FC9`, started one second apart after the old bug showed an empty screen); the messages were in `CONV-4B418735A0`. The list made them hard to tell apart, so `GET /api/conversations` now returns `first_customer_message` (the first 120 characters), each history entry shows it, and a chat with no customer message is labelled "Not started" instead of "Active". Checked in a browser on a copy of the demo database: the six newest entries read correctly and `CONV-4B418735A0` opens with its seven messages.
 
 Results: `python -m pytest`: 279 passed, 1 skipped (the opt-in live smoke test). Frontend: typecheck, lint, `npx vitest run` 66 passed, `npm run build`. The offline Playwright suite was not run, because it uses the owner's running servers on ports 5173 and 8000 and rewrites the stored screenshots.
+
+### BUG-003: a running test looked stopped after a tab change
+Reported: a live run was started in Live Testing, the owner moved to another tab and came back through the sidebar, and the page showed "No run selected", so the run looked stopped and was started again.
+
+Investigation: both runs had finished on the server while the page was closed (`RUN-2298EB91CA`, `RUN-BB4BA88ADB`; the second PASS after 3 exchanges and 9 model calls). Runs execute in the backend's run executor; leaving the page only closes the event stream. The page knows which run to show only from its address (`?batch=&run=`), and the sidebar link went to plain `/live-testing`. Trace & Evaluation (`?conversation=`) and Annotation (`?case=`) lost their selection the same way.
+
+Fix (D-121):
+- `frontend/src/components/tabMemory.ts` (new) and `AppShell.tsx`: every sidebar link returns to the tab's last address in this browser tab (sessionStorage; only query strings are kept). `DemoReset.tsx` forgets them, since they would point at deleted records.
+- `frontend/src/pages/LiveTestingPage.tsx`: opened with nothing selected while a batch is unfinished, the page shows that batch and its running run. When a run is shown again it loads its stored events, and the live stream resumes after the last one (unchanged).
+
+Browser check (new build on port 5174, an offline backend on port 8001 on a copy of the demo database, offline replay, no model calls): started `RUN-D5D6587CD6`, went to Trace & Evaluation and back through the sidebar: the same run, its conversation and its result were shown. A conversation chosen in Trace & Evaluation was still chosen after a visit to Annotation. A new browser tab with nothing running opened Live Testing with no run selected. No console errors or failed requests.
+
+Tests: the sidebar returns to the last address of each tab and accepts only query strings from storage (`App.test.tsx`); Live Testing with nothing selected shows the running batch and resumes its stream after the stored events, and shows nothing when every batch has finished (`LiveTestingPage.test.tsx`). Frontend: typecheck, lint, `npx vitest run` 69 passed, `npm run build`. Backend unchanged (279 passed, 1 skipped).

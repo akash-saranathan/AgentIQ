@@ -31,7 +31,7 @@ AgentIQ is a locally runnable platform for testing, evaluating and reviewing AI 
 | 6 Pre-production | Is an assistant version ready to release? A readiness verdict (Ready, Needs review, Insufficient evidence or Not ready) with its reasons, a version comparison on the eight metrics, results by scenario, and failures that open their trace and review. Uses an illustrative dataset of 320 scripted conversations, labelled everywhere; live test runs appear as a separate source. |
 | 7 Production Monitoring | Does quality hold up after release? The last 7 or 14 days against the first two weeks: a trend line with healthy and hard limits, the change in each customer cohort and scenario, and alerts that say what dropped, since when, where and what to check next. Uses 30 days of simulated production (385 scripted conversations with planned changes), labelled everywhere. |
 
-The sidebar's **Reset demo data…** button deletes all stored data, after a confirmation, and starts the demo again from the fixtures.
+Every sidebar link brings you back to where you left that tab (the selected run, conversation or review case), so a test run keeps going while you look at other tabs. The sidebar's **Reset demo data…** button deletes all stored data, after a confirmation, and starts the demo again from the fixtures.
 
 ## Prerequisites
 
