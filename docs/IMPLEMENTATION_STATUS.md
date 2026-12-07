@@ -23,6 +23,7 @@ Live-verification blockers are recorded as BLOCKED, never VERIFIED. See `docs/IM
 | 12 | End-to-end integration and polish | VERIFIED (offline and live) | Optional | Backend 257; Vitest 53; Playwright 28 incl. 3 connected-path tests; 8 audit findings fixed. Live 2026-12-06: five flows PASS, Tab 1 chat → gold. |
 | 13 | Testing, security, performance | VERIFIED (offline) | Opt-in | Backend 265; Vitest 59; Playwright 29 (1 skipped by design); security and failure cases mapped to tests; API 6–121 ms on 708 conversations. Live smoke test passed 2026-12-06 (6 calls). |
 | 14 | Final delivery and documentation | VERIFIED (offline) | Evidence only | README, data dictionary, demo script, 12 screenshots; backend 266, Vitest 61, Playwright 29 (1 skipped by design). Clean-clone rehearsal passed 2026-12-06. Live items closed 2026-12-06. |
+| 15 | Evaluation accuracy and UI/UX refinement | VERIFIED (offline) | Judge reruns (owner's go-ahead) | eval-2.0 / rubric-2.0; all seven screens refined; backend 316 (1 skipped), Vitest 82, Playwright 29 (1 skipped by design) on a scratch database; screenshots `phase15-*` and refreshed Phase 3, 7–11 images. Not yet pushed. |
 
 ---
 
@@ -712,3 +713,36 @@ Dashboards already count only the latest evaluation of each conversation and not
 - **Verification.**
   - Frontend: 81 tests pass. TypeScript and ESLint are clean.
   - Both dashboards were screenshotted at 1440 px against the scratch copy and inspected. The Metric health table's caption repeated its heading on screen, so it is now hidden visually and kept for screen readers.
+
+### 15.9 Verification and delivery
+
+- **Checks, all on branch `eval-ui-refinement` (2026-12-07).**
+  - Backend: pytest 316 passed, 1 skipped (the opt-in live smoke test).
+  - Frontend: Vitest 82 passed in 13 files. TypeScript, ESLint (`src` and `e2e`) and the production build are clean.
+  - Browser (offline Playwright): 29 passed, 1 skipped by design, on two viewports. Run twice on a freshly seeded scratch database, against a scratch build on port 5180 and an offline backend on port 8010. The owner's servers on 5173 and 8000 and the demo database were not used.
+  - No model calls were made.
+- **Bugs found and fixed while verifying.**
+  - At 768 px, Banking Agent scrolled sideways by 12 px. The shared conversation card's new one-line preview set a minimum width that a `1fr` column could not shrink below. Collapsed layouts now use `minmax(0, 1fr)`.
+  - A P-001 consent block on a tool call showed only under "Technical details". It is now on the step ("The consent check (policy P-001) stopped this call: CODE"). A blocked approval reads "blocked", as recorded. Business-rule blocks already read "Declined by the bank" and are not repeated.
+  - The gold dataset said "1 versions in total".
+  - Browser tests updated for the redesigned screens. The keyboard test could match the page body before the first Tab landed; it now checks the focused link.
+- **Screenshots, inspected.**
+  - `artifacts/screenshots/phase15-tab2-trace-evaluation.png`: the imported flawed trace turn by turn, with the evaluation beside it.
+  - `phase15-tab2-evidence-link.png`: an evidence link opened. Its turn expands and the cited step is highlighted.
+  - `phase15-tab3-annotation-comparison.png`: the review form.
+  - `phase15-tab3-comparison-detail.png`: the review beside the automated result.
+  - The browser run refreshed these images:
+    - `phase3-banking-agent-blocked.png`;
+    - `phase7-gold-dataset.png`;
+    - `phase8-test-agent-studio.png`;
+    - `phase9-live-testing.png`;
+    - `phase10-preproduction.png`, now taken from the top of the page;
+    - `phase11-production-monitoring.png`.
+  - The Phase 1 shell images were kept. On a fresh database they caught the dashboard's first-visit loading message. The Phase 14 set is unchanged, as a record of the earlier screens.
+- **Limitations.**
+  - Evaluating the 5 executed live runs on the demo database again would call the judge model. They keep their eval-1.0 result, marked as older logic, until the owner chooses to.
+  - The illustrative data can be re-evaluated offline from either dashboard.
+  - Offline, the judge-scored metrics (relevance, tone, and the judge part of hallucination-free and consistency) have no result. Offline runs are therefore INCOMPLETE, and in Annotation those metrics read "Cannot compare".
+  - The older-logic count on the dashboards covers all stored data, not the active filters. The notice says so.
+  - After the reveal, the Annotation comparison sits at the bottom of the narrow review column. Moving it under the transcript is listed as a follow-up.
+  - Amounts are tied to their subject by keywords and names near them in the same clause. An amount with no clear subject is reported as unverifiable rather than passed, so unusual wording can lower factual accuracy without an agent error.

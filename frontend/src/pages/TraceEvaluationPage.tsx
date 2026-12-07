@@ -127,9 +127,14 @@ function TurnCard({ turn, open, onToggle, highlight }: {
                     {step.started.actor === "harness" ? <span className="tag">run by the harness after approval</span> : null}
                   </div>
                   <div className="tool-step__args muted">{argsText(step.started.input)}</div>
-                  {step.guards.filter((g) => g.status === "passed").map((g) => (
+                  {step.guards.map((g) => (g.status === "passed" ? (
                     <div key={g.event_id} className="tool-step__note">Consent check passed (policy P-001).</div>
-                  ))}
+                  ) : isConsentBlock(g) ? (
+                    // Business-rule blocks already read "Declined by the bank" on the step; a consent block names P-001.
+                    <div key={g.event_id} className={`tool-step__note${marked(g.event_id)}`}>
+                      <StatusPill tone="warn">Blocked</StatusPill> The consent check (policy P-001) stopped this call: {g.error_code}.
+                    </div>
+                  ) : null))}
                   {changes.length > 0 ? (
                     <div className="tool-step__note">
                       Changed: {changes.map((c) => `${c.path} ${JSON.stringify(c.before)} → ${JSON.stringify(c.after)}`).join("; ")}
@@ -217,6 +222,11 @@ function TraceSummary({ trace, turns, record }: { trace: TraceView; turns: Turn[
       </li>
     </ul>
   );
+}
+
+/** A guard block caused by missing, refused or invalid consent, rather than a business rule. */
+function isConsentBlock(e: TraceEvent): boolean {
+  return (e.error_code ?? "").includes("CONSENT");
 }
 
 function ConversationCard({ c, selected, onSelect }: { c: ConversationListItem; selected: boolean; onSelect: () => void }) {

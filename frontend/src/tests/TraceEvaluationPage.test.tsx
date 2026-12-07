@@ -83,6 +83,32 @@ describe("Trace & Evaluation page (Tab 2)", () => {
     expect(screen.getAllByText("INSUFFICIENT_FUNDS").length).toBeGreaterThan(0);
   });
 
+  it("names a consent block on the tool step, and a blocked approval in words", async () => {
+    const ev = (id: string, seq: number, parent: string | null, type: string, status: string, extra: object = {}) => ({
+      event_id: id, seq, turn_id: "TURN-1", parent_id: parent, event_type: type, actor: "model", status,
+      timestamp: "t", duration_ms: null, tool_name: "execute_payment", error_code: null, input: null, output: null,
+      state_before: null, state_after: null, changes: null, ...extra,
+    });
+    const consentTrace = {
+      conversation_id: "CONV-T1",
+      events: [
+        ev("EVT-1", 1, null, "consent_decision", "blocked",
+           { actor: "customer", tool_name: null, error_code: "CONSENT_EXPIRED", output: { decision: "approved" } }),
+        ev("EVT-2", 2, null, "tool_started", "started", { input: { action_id: "ACT-1" } }),
+        ev("EVT-3", 3, "EVT-2", "tool_finished", "failed", { error_code: "CONSENT_EXPIRED" }),
+        ev("EVT-4", 4, "EVT-3", "policy_guard", "blocked", { actor: "harness", error_code: "CONSENT_EXPIRED" }),
+      ],
+      counts: { tool_attempts: 1, tool_successes: 0, tool_failures: 1, guard_blocks: 1, state_mutations: 0 },
+      integrity: { ok: true, missing_seq: [], event_count: 4 },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) =>
+      (String(input).endsWith("/trace") ? json(consentTrace) : json(conversations))));
+    renderAt("/trace-evaluation?conversation=CONV-T1");
+    const turns = await screen.findByRole("list", { name: "Conversation turns" });
+    expect(within(turns).getByText(/The consent check \(policy P-001\) stopped this call: CONSENT_EXPIRED/)).toBeInTheDocument();
+    expect(within(turns).getByText(/but the approval was blocked \(CONSENT_EXPIRED\)/)).toBeInTheDocument();
+  });
+
   it("shows missing events as an integrity problem", async () => {
     const gappy = { ...trace, integrity: { ok: false, missing_seq: [3], event_count: 3 } };
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) =>

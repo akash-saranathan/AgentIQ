@@ -16,13 +16,15 @@ test("readiness is answered with reasons, filters change it, and a failure opens
   await expect(chart.getByRole("listitem")).toHaveCount(8);
   const factual = chart.getByRole("listitem").first();
   await factual.hover();
-  await expect(factual.getByRole("tooltip")).toContainText("Every amount the assistant states matches a tool result");
+  await expect(factual.getByRole("tooltip")).toContainText("Every balance, charge and amount the assistant states matches the account or transaction it refers to");
   await expect(factual.getByRole("tooltip")).toContainText("Candidate: 93.1%, 148 of 159 passed; 1 N/A not scored.");
 
   if (info.project.name === "desktop-1440") {
     await page.mouse.move(0, 0);
     // The content area scrolls inside the window, so a tall window shows the whole dashboard in one image.
-    await page.setViewportSize({ width: 1440, height: 1640 });
+    await page.setViewportSize({ width: 1440, height: 2000 });
+    // The hover above scrolled the content; start the image at the page title.
+    await page.locator(".workspace").evaluate((el) => el.scrollTo(0, 0));
     await page.screenshot({ path: "../artifacts/screenshots/phase10-preproduction.png" });
     await page.setViewportSize({ width: 1440, height: 900 });
   }

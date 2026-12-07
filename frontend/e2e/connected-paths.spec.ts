@@ -19,15 +19,16 @@ test("historical flawed trace: tagged in Tab 2, evaluated as a critical failure,
 
   await page.goto("/trace-evaluation");
   await expect(page.getByTestId("source-label")).toContainText("each tagged");
-  const item = page.locator(".conversation-list__item").filter({ hasText: "Historical flawed trace" }).first();
+  const item = page.locator(".conv-card").filter({ hasText: "Historical flawed trace" }).first();
   await expect(item).toContainText("Card payment");
   await item.click();
   await expect(page).toHaveURL(/conversation=CONV-/);
   await expect(page.locator(".provenance-line")).toContainText("Imported historical trace, kept as a known failure");
 
-  await page.getByRole("button", { name: "Evaluate conversation" }).click();
+  // The other viewport project may already have evaluated this shared case; either button runs it.
+  await page.getByRole("button", { name: /^Evaluate (conversation|again)$/ }).click();
   await expect(page.getByText(/Critical policy failure: money moved without valid customer consent/)).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator(".agent-side .status-pill").filter({ hasText: /^FAIL$/ }).first()).toBeVisible();
+  await expect(page.locator(".eval-side .verdict-card .status-pill").filter({ hasText: /^FAIL$/ }).first()).toBeVisible();
 
   await page.getByRole("link", { name: "Review in Annotation" }).click();
   await expect(page).toHaveURL(/\/annotation\?case=CONV-/);
@@ -56,7 +57,7 @@ test("a test customer's offline run reaches its trace and evaluation; offline re
   await expect(page.locator(".provenance-line")).toContainText("Offline replay run");
   await expect(page.locator(".provenance-line")).toContainText("Test run replayed offline from a fixed script");
   // The run was evaluated when it finished: the panel shows that stored record without a new click.
-  await expect(page.locator(".agent-side .status-pill").filter({ hasText: /^(PASS|FAIL|INCOMPLETE)$/ }).first())
+  await expect(page.locator(".eval-side .verdict-card .status-pill").filter({ hasText: /^(PASS|FAIL|INCOMPLETE)$/ }).first())
     .toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("link", { name: "Review in Annotation" })).toBeVisible();
 

@@ -29,9 +29,9 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 12 | End-to-end integration and polish | All | ✅ Done | 46 / 46 | 1–11 | Optional |
 | 13 | Testing, security and performance | — | ✅ Done | 36 / 36 | 12 | Opt-in |
 | 14 | Final delivery and documentation | — | ✅ Done | 24 / 24 | 13 | No |
-| 15 | Evaluation accuracy and UI/UX refinement | All | 🔄 In progress | 60 / 64 | 5–14 | Judge reruns (owner's go-ahead) |
+| 15 | Evaluation accuracy and UI/UX refinement | All | ✅ Done | 66 / 66 | 5–14 | Judge reruns (owner's go-ahead) |
 
-**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) in progress: the evaluation engine (eval-2.0), Trace & Evaluation, Annotation & Gold, Test Agent Studio, Live Testing and both dashboards are done; verification and the delivery summary are next. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 550 of 560 sub-tasks done (98%). Open: 4 Phase 15 tasks, plus 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
+**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) is built and verified offline on branch `eval-ui-refinement`, not yet pushed: evaluation logic eval-2.0, all seven screens refined, browser suite 29 passed (1 skipped by design). Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 556 of 562 sub-tasks done (99%). Open: 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
 
 **Order:** 9 (chosen by the owner) → 10 → 11 → 12 → 13 → 14, all done. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -49,15 +49,11 @@ This file is the single place to see what is done and what is not. Every piece o
 
 ## Current work
 **Now:** BUG-001, BUG-002 and BUG-003 from the owner's manual testing are fixed (2026-12-07); the owner is testing them by hand. Production Monitoring now offers 7, 14 and 21 days, all days and a custom range. Two agent-quality findings from the live checks wait for the owner's decision.
-**Next:** Phase 15, evaluation accuracy and UI/UX refinement (owner's brief, 2026-12-07), when the owner says to start; the owner's decisions below; optional stretch items.
+**Next:** the owner's review of Phase 15 and the go-ahead to push its branch; the owner's decisions below; optional stretch items.
 
-- [ ] Phase 15: evaluation accuracy and UI/UX refinement, 64 tasks in nine steps (see "Phase 15" below). Branch `eval-ui-refinement`
-  - [x] 15.1–15.4 evaluation engine eval-2.0, judge rubric-2.0, re-evaluation of the illustrative data, dashboard calculations and insights (D-124, D-125)
-  - [x] 15.5 shared components (status icons, disclosure, tooltip, method tag) and 15.6 Trace & Evaluation redesign
-  - [x] 15.6 Annotation & Gold: your review beside the automated result, the reviewer's verdict apart from the review status, the datasets described
-  - [x] 15.7 Test Agent Studio (four field groups, Advanced settings, a summary, the prompt folded) and Live Testing (Agent 1 and 2, progress steps, tool outcomes)
-  - [x] 15.8 Pre-production and Production Monitoring
-  - [ ] 15.9 verification, screenshots, documentation and the delivery summary
+- [ ] Pull request from `eval-ui-refinement` into `main` (Phase 15): waiting for the owner's go-ahead. The branch is built on `annotation-form-layout`, `monitoring-custom-window` and `bug-003-tab-memory`, so merge those first or review it as one
+- [ ] Annotation: after the reveal, the comparison sits at the bottom of the narrow review column, so the rest of the page is empty when scrolled to it. Consider showing it under the transcript (layout only; the owner's call)
+- [ ] Owner: evaluating the executed live runs again with eval-2.0 calls the judge model (5 runs on the demo database); the illustrative data can be re-evaluated offline from either dashboard
 
 - [ ] Owner's decision: the assistant chose the funding account itself when the customer did not name one (rule 3 says to ask). Consent stayed valid, because the approval showed the account. The automated evaluation passed it; the human review failed tool trajectory, minor (`GOLD-58C9C06F04`). A fix is a stricter prompt or a tool-level check, plus a live recheck
 - [ ] Owner's decision: in the dispute flow the assistant described the dispute process in general terms ("a temporary credit may be applied") with no tool behind it; the judge passed it. Decide whether the prompt should forbid process claims that no tool supports
@@ -74,7 +70,6 @@ This file is the single place to see what is done and what is not. Every piece o
   - [x] Tests; browser check on a copy of the demo database
   - [ ] Pull request (same branch `annotation-form-layout`, committed locally; waiting for the owner's go-ahead)
 - [ ] Owner: manual testing of the BUG-001, BUG-002 and BUG-003 fixes (restart the backend first; the frontend dev server picks up its changes by itself)
-- [ ] Browser test suite (offline Playwright) after the BUG-002 change: not run yet, because it uses the servers on ports 5173 and 8000
 
 - [ ] Pull request from `bug-003-tab-memory` into `main` (BUG-003, PR #5): review and merge
 - [ ] Pull request from `monitoring-custom-window` into `main` (Production Monitoring window choice): review and merge after PR #5, since it is built on top of it
@@ -87,6 +82,13 @@ This file is the single place to see what is done and what is not. Every piece o
 Finished tasks, newest first.
 
 **2026-12-07**
+- [x] Phase 15: evaluation accuracy and UI/UX refinement (owner's brief), 66 tasks, branch `eval-ui-refinement` (D-124, D-125, D-126)
+  - [x] 15.1–15.4 evaluation engine eval-2.0, judge rubric-2.0, re-evaluation of the illustrative data, dashboard calculations and insights
+  - [x] 15.5–15.6 shared components and the Trace & Evaluation redesign; Annotation & Gold comparison
+  - [x] 15.7 Test Agent Studio and Live Testing
+  - [x] 15.8 Pre-production and Production Monitoring
+  - [x] 15.9 verification (backend 316 passed, 1 skipped; frontend 82; browser suite 29 passed, 1 skipped, on a scratch database at ports 5180 and 8010, so the owner's servers were not touched), screenshots, documentation
+- [x] Browser test suite after the BUG-002 change: run with Phase 15 on the same branch, all passed
 - [x] Production Monitoring current window (owner's request): only the last 7 or 14 days could be chosen (D-122)
   - [x] Presets: last 7, 14 and 21 days, and "All days" (an overview with no baseline comparison)
   - [x] Custom range: any from and to dates inside the data; the baseline is shortened so it never overlaps, and the page says so
@@ -893,7 +895,7 @@ Finished tasks, newest first.
 - [x] Reproducible setup; complete seven-tab demo; recorded test evidence
 - [x] Clean documentation; real screenshots; explicit limitations and remaining work
 
-## Phase 15 — Evaluation accuracy and UI/UX refinement 🔄
+## Phase 15 — Evaluation accuracy and UI/UX refinement ✅
 
 Source: the owner's brief "AgentIQ — Evaluation Accuracy and UI/UX Refinement" (2026-12-07). The steps follow the brief's own order (its Phases 1–8).
 Limits from the brief:
@@ -1048,12 +1050,17 @@ Live model calls (judge reruns, re-evaluating datasets) are made only with the o
   - no invented causes, and no rollback recommended without investigation.
 
 **15.9 Verification and delivery (brief Phase 8 and final deliverable)**
-- [ ] Focused tests for the new evaluation logic and one smoke test per significantly changed screen; the existing suites, typecheck, lint and build pass
-- [ ] Screenshots of the refined screens, inspected
-- [ ] Summary for the owner: evaluation changes, UI changes, files changed, verification results and remaining limitations
-- [ ] `DECISIONS.md`, `IMPLEMENTATION_STATUS.md`, `DATA_DICTIONARY.md` and the README updated
+- [x] Focused tests for the new evaluation logic and one smoke test per significantly changed screen; the existing suites, typecheck, lint and build pass
+- [x] Screenshots of the refined screens, inspected
+- [x] Summary for the owner: evaluation changes, UI changes, files changed, verification results and remaining limitations
+- [x] `DECISIONS.md`, `IMPLEMENTATION_STATUS.md`, `DATA_DICTIONARY.md` and the README updated
 
 ---
+- [x] Bugs found while verifying:
+  - Banking Agent scrolled sideways by 12 px at 768 px: the new one-line preview in the shared conversation card set a minimum width that a single `1fr` column could not shrink below. Collapsed layouts now use `minmax(0, 1fr)`;
+  - a consent block (P-001) on a tool call showed only under "Technical details". It now shows on the step, and a blocked approval reads "blocked", as the record says;
+  - "1 versions in total" on the gold dataset.
+- [x] Browser tests brought in line with the new screens (class names, the metric wording, the button after a first evaluation). The keyboard test's race is fixed: it could match the page body before the first Tab landed
 
 ## Environment and dependencies
 - [x] Python venv and backend packages installed (`.venv`)

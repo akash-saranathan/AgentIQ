@@ -140,7 +140,7 @@ export function consentText(e: TraceEvent): string {
   const out = obj(e.output);
   const decision = str(out.decision) ?? "";
   const base = DECISION_TEXT[decision] ?? `Customer decision: ${decision || "recorded"}`;
-  if (e.status === "blocked") return `${base}, but the approval was refused (${e.error_code ?? "expired or invalid"})`;
+  if (e.status === "blocked") return `${base}, but the approval was blocked (${e.error_code ?? "expired or invalid"})`;
   return base;
 }
 

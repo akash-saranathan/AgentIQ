@@ -175,7 +175,7 @@ export function GoldDatasetView() {
         <span className="muted">{listing.approval_workflow}</span>
       </div>
       <div className="metric-row" aria-label="Gold dataset totals">
-        <MetricTile label="Approved records" value={counts.approved} hint={`${counts.versions} versions in total`} />
+        <MetricTile label="Approved records" value={counts.approved} hint={`${counts.versions} version${counts.versions === 1 ? "" : "s"} in total`} />
         <MetricTile label="Human pass" value={counts.pass} />
         <MetricTile label="Human fail" value={counts.fail} hint="Failures are kept as gold" />
         <MetricTile label="Development" value={counts.development} hint="Used while improving the evaluator" />
