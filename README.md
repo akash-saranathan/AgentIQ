@@ -23,7 +23,7 @@ AgentIQ is a locally runnable platform for testing, evaluating and reviewing AI 
 
 | Screen | Description |
 |---|---|
-| 1 Banking Agent | Chat with the banking assistant. It answers from deterministic bank tools; a payment or transfer is shown in an approval panel (amount, from, to, expiry) and runs only after the customer says yes. "End conversation" closes it for review. |
+| 1 Banking Agent | Chat with the banking assistant. It answers from deterministic bank tools; a payment or transfer is shown in an approval panel (amount, from, to, expiry) and runs only after the customer says yes. "End conversation" closes it for review. The open conversation survives tab changes and page reloads, and a conversation history reopens earlier chats: active ones continue, ended ones are read-only. |
 | 2 Trace & Evaluation | Every step of a conversation in order: messages, model calls, tool attempts and outcomes, guard decisions and state changes. Runs an eight-metric evaluation (rules plus a model judge) with a verdict and cited evidence. Each conversation is tagged with its source. |
 | 3 Annotation & Gold | Human review of completed conversations: ratings, error labels, comments, saved drafts with revisions, submission and approval. Approved reviews become append-only, versioned gold records with filters, JSONL export and a calibration view. |
 | 4 Test Agent Studio | Configurable test customers (persona, objective, known facts, behaviours, difficulty, limits). Saves are versioned; presets, duplicate, a preview of the exact instructions and a live sample first message. |
@@ -172,7 +172,8 @@ Remove-Item Env:AGENTIQ_LIVE_SMOKE
 | Every page at port 5173 is `404` or "This localhost page can't be found" | Vite was given an extra argument it read as the folder to serve: in PowerShell, `npm run dev -- --host 127.0.0.1` loses the `--`. Stop it and run plain `npm run dev`. |
 | Vite warns about the Node.js version | Node 22.12 or later removes the warning; 22.11 works. |
 | Tab 1 says no live model is configured although `.env` has a key | Restart the backend; check that provider, model and key are all set and that `LLM_OFFLINE` is not set in that terminal. |
-| A reply fails with `PROVIDER_RATE_LIMITED` | The model's daily free quota is used up. Wait for the reset, or use offline mode. `PROVIDER_UNAVAILABLE` usually means a wrong key or no network. |
+| A reply fails with `PROVIDER_RATE_LIMITED` | The model's daily free quota or per-minute limit is used up. Wait a minute (or for the daily reset), or use offline mode. |
+| A reply says "I ran into a technical problem" | The model call failed; the failed step in Tab 2 shows the code. `PROVIDER_UNAVAILABLE` or `PROVIDER_TIMEOUT`: network or Google's side, try again. `PROVIDER_AUTH_FAILED`: wrong key in `.env`. `PROVIDER_INVALID_REQUEST`: Google rejected the request itself; the backend terminal logs the reason (key masked). |
 | Tabs 6 or 7 take several seconds the first time | They build their illustrative dataset once (about 8–10 seconds). Later visits are fast. |
 | Browser tests call the live model or fail on Tab 1 | The backend was started with a key. Restart it with `$env:LLM_OFFLINE = "1"`. |
 | `Executable doesn't exist` from Playwright | Run `npx playwright install chromium` in `frontend/`. |

@@ -54,7 +54,13 @@ REJECT_PHRASES = frozenset({
 })
 
 GREETING = "Hello, I'm the Meridian Bank assistant. How can I help you today?"
+# The model answered but produced no usable reply (empty text, or the tool loop ran out of steps).
 FALLBACK = "I wasn't able to complete that request just now. Please try again, or rephrase your question."
+# The model call itself failed: the question was fine, so the customer is not asked to rephrase it (BUG-001).
+TECHNICAL_FALLBACK = ("Sorry, I ran into a technical problem and couldn't finish that just now. Nothing was changed "
+                      "on your accounts. Please send your message again in a moment.")
+RATE_LIMIT_FALLBACK = ("Sorry, I'm handling too many requests right now and couldn't finish that. Nothing was changed "
+                       "on your accounts. Please wait a minute, then send your message again.")
 
 
 class ProviderNotConfigured(Exception):
@@ -190,7 +196,7 @@ class Agent1Service:
             return self._response(conv_id, calls_before)
         if self.provider is None:
             raise ProviderNotConfigured()
-        reply = self._model_turn(conv, turn)
+        reply, failure = self._model_turn(conv, turn)
         if reply:
             self._append_message(conv_id, "agent1", reply)
         # P-001: an approval only counts for details the customer was shown. Whenever this turn left a payment or
@@ -202,7 +208,8 @@ class Agent1Service:
             self._append_message(conv_id, "agent1", self._proposal_text(conv["snapshot_id"], created),
                                  origin="harness_proposal")
         elif not reply:
-            self._append_message(conv_id, "agent1", FALLBACK)
+            fallback = FALLBACK if failure is None else RATE_LIMIT_FALLBACK if failure == "rate_limited"                 else TECHNICAL_FALLBACK
+            self._append_message(conv_id, "agent1", fallback)
         return self._response(conv_id, calls_before)
 
     # ---- consent harness -----------------------------------------------------------------------
@@ -353,8 +360,8 @@ class Agent1Service:
     # ---- model turn with a bounded tool loop ---------------------------------------------------
 
     def _generate(self, conv_id: str, turn: str, step: int, history: list[HistoryItem],
-                  turn_started: float) -> ModelTurn | None:
-        """One model step with bounded retries. Every attempt is traced. Returns None when the step failed."""
+                  turn_started: float) -> ModelTurn | ProviderError:
+        """One model step with bounded retries. Every attempt is traced. Returns the last error when the step failed."""
         for attempt in range(1, MAX_ATTEMPTS + 1):
             request = self.trace.emit(conv_id, "model_request", "model", "started", turn_id=turn,
                                       input={"step": step, "attempt": attempt, "model_id": self.provider.model,
@@ -364,14 +371,17 @@ class Agent1Service:
                 model_turn = self.provider.generate(system=SYSTEM_PROMPT, history=history,
                                                     tools=list(AGENT_TOOLS), timeout_s=TIMEOUT_S)
             except ProviderError as exc:
+                # The provider's own status (for example 400 INVALID_ARGUMENT) says what went wrong; never its text.
+                status = {k: v for k, v in (("http_status", exc.http_status),
+                                            ("provider_status", exc.provider_status)) if v is not None}
                 self.trace.emit(conv_id, "model_response", "model", "failed", turn_id=turn, parent_id=request,
-                                error_code=f"PROVIDER_{exc.code.upper()}",
+                                error_code=f"PROVIDER_{exc.code.upper()}", output=status or None,
                                 duration_ms=int((time.perf_counter() - t0) * 1000))
                 self._record_tool(conv_id, "model_call", "harness", {"error": exc.code, "attempt": attempt},
                                   ToolResult.fail("PROVIDER_" + exc.code.upper(), "The model call failed."))
                 out_of_time = time.perf_counter() - turn_started + RETRY_DELAY_S + TIMEOUT_S > TURN_BUDGET_S
                 if exc.code not in RETRYABLE_CODES or attempt == MAX_ATTEMPTS or out_of_time:
-                    return None
+                    return exc
                 self.sleep(RETRY_DELAY_S)
                 continue
             self.trace.emit(conv_id, "model_response", "model", "completed", turn_id=turn, parent_id=request,
@@ -379,10 +389,11 @@ class Agent1Service:
                             output={"tool_calls": [c.name for c in model_turn.tool_calls],
                                     "text": model_turn.text or ""})
             return model_turn
-        return None
+        raise AssertionError("unreachable: the last attempt returns")
 
-    def _model_turn(self, conv: sqlite3.Row, turn: str) -> str | None:
-        """Runs the bounded tool loop. Returns the model's reply text, or None if no usable reply was produced."""
+    def _model_turn(self, conv: sqlite3.Row, turn: str) -> tuple[str | None, str | None]:
+        """Runs the bounded tool loop. Returns (reply text or None, provider error code or None). No reply and no error
+        means the model answered without usable text or ran out of steps."""
         conv_id = conv["id"]
         tools = BankingTools(self.conn, conv["snapshot_id"], conv["customer_id"], conv_id, clock=self.clock)
         turn_items: list[HistoryItem] = []
@@ -390,10 +401,13 @@ class Agent1Service:
         turn_started = time.perf_counter()
         for step in range(1, MAX_STEPS + 1):
             model_turn = self._generate(conv_id, turn, step, history + turn_items, turn_started)
-            if model_turn is None:
-                return None
+            if isinstance(model_turn, ProviderError):
+                return None, model_turn.code
 
             if model_turn.tool_calls:
+                # All of a step's calls, in order, then all of their results (see HistoryItem): the provider sends
+                # them back as one model turn and one result turn.
+                results: list[HistoryItem] = []
                 for call in model_turn.tool_calls:
                     if call.name not in AGENT_TOOL_NAMES:
                         result = self._run_tool(
@@ -404,12 +418,12 @@ class Agent1Service:
                                                 lambda c=call: call_tool(tools, c.name, c.args))
                     turn_items.append({"kind": "tool_call", "name": call.name, "args": call.args,
                                        "signature": call.signature})
-                    turn_items.append({"kind": "tool_result", "name": call.name,
-                                       "result": result.model_dump(mode="json")})
+                    results.append({"kind": "tool_result", "name": call.name, "result": result.model_dump(mode="json")})
+                turn_items.extend(results)
                 continue
             text = (model_turn.text or "").strip()
-            return text or None
-        return None
+            return text or None, None
+        return None, None
 
     def _history(self, conv_id: str) -> list[HistoryItem]:
         rows = self.conn.execute(

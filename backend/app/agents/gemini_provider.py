@@ -6,9 +6,14 @@ treats a failed model call as success. The API key is read from settings and nev
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Literal
 
 from backend.app.agents.provider import HistoryItem, ModelTurn, ProviderError, ToolCall, ToolDecl
+from backend.app.observability.redact import sanitize
+
+log = logging.getLogger(__name__)
+MAX_LOGGED_DETAIL = 300
 
 
 class GeminiProvider:
@@ -20,6 +25,7 @@ class GeminiProvider:
 
         self.model = model
         self._client = genai.Client(api_key=api_key)
+        self._secret = api_key  # only to mask it out of logged error text
 
     def generate(self, *, system: str, history: list[HistoryItem], tools: list[ToolDecl],
                  timeout_s: float) -> ModelTurn:
@@ -36,10 +42,10 @@ class GeminiProvider:
                 http_options=types.HttpOptions(timeout=int(timeout_s * 1000)),
             )
             response = self._client.models.generate_content(
-                model=self.model, contents=[_content(item, types) for item in history], config=config,
+                model=self.model, contents=_contents(history, types), config=config,
             )
         except Exception as exc:
-            raise _map_error(exc) from None
+            raise _map_error(exc, "generate", self._secret) from None
 
         # Gemini 3 requires each function call's thought signature to be sent back with its result.
         function_calls = [fc for fc in (response.function_calls or []) if fc.name]
@@ -65,7 +71,7 @@ class GeminiProvider:
             )
             response = self._client.models.generate_content(model=self.model, contents=prompt, config=config)
         except Exception as exc:
-            raise _map_error(exc) from None
+            raise _map_error(exc, "judge", self._secret) from None
         return response.text or ""
 
     def customer_turn(self, *, system: str, history: list[dict[str, str]], timeout_s: float,
@@ -102,7 +108,7 @@ class GeminiProvider:
             )
             response = self._client.models.generate_content(model=self.model, contents=contents, config=config)
         except Exception as exc:
-            raise _map_error(exc) from None
+            raise _map_error(exc, "customer_turn", self._secret) from None
         return response.text or ""
 
 
@@ -115,14 +121,31 @@ def _signatures(response: Any) -> list[bytes | None]:
     return [getattr(p, "thought_signature", None) for p in parts if getattr(p, "function_call", None) is not None]
 
 
-def _map_error(exc: Exception) -> ProviderError:
-    # SDK errors vary; classify by name and status and never echo the message (it may contain input).
-    # 429 is a quota or rate limit: an immediate retry would fail again, so it gets its own code.
-    if getattr(exc, "code", None) == 429:
-        return ProviderError("rate_limited")
-    if "timeout" in type(exc).__name__.lower() or "deadline" in str(exc).lower():
-        return ProviderError("timeout")
-    return ProviderError("unavailable")
+def _map_error(exc: Exception, call: str, secret: str | None = None) -> ProviderError:
+    """Classify an SDK failure by its HTTP status. The ProviderError never carries the message text (it can echo
+    input); a sanitized, shortened copy goes to the server log only, so the real cause can be found (BUG-001: a 400
+    was reported as "unavailable" for weeks of live use)."""
+    http = getattr(exc, "code", None)
+    http = http if isinstance(http, int) else None
+    status = getattr(exc, "status", None)
+    status = status if isinstance(status, str) and status.replace("_", "").isalnum() else None
+    if http == 429:
+        code = "rate_limited"
+    elif http in (401, 403):
+        code = "auth_failed"
+    elif http in (400, 404, 409, 422):
+        code = "invalid_request"  # the request itself was rejected: retrying would send it again unchanged
+    elif "timeout" in type(exc).__name__.lower() or http == 504 or "deadline" in str(exc).lower():
+        code = "timeout"
+    else:
+        code = "unavailable"  # 5xx, connection problems and anything unrecognised
+    detail = str(getattr(exc, "message", None) or exc)
+    if secret:
+        detail = detail.replace(secret, "[REDACTED]")
+    detail = " ".join(str(sanitize(detail)).split())[:MAX_LOGGED_DETAIL]
+    log.warning("Gemini %s call failed as %s: %s (HTTP %s %s): %s", call, code, type(exc).__name__,
+                http if http is not None else "-", status or "-", detail)
+    return ProviderError(code, http_status=http, provider_status=status)
 
 
 def _declaration(tool: ToolDecl, types: Any) -> Any:
@@ -141,18 +164,33 @@ def _schema(spec: dict[str, Any], types: Any) -> Any:
     return types.Schema(type=mapping[kind], description=spec.get("description"))
 
 
-def _content(item: HistoryItem, types: Any) -> Any:
+def _contents(history: list[HistoryItem], types: Any) -> list[Any]:
+    """History as Gemini contents. Consecutive tool calls form one model turn and consecutive tool results one user
+    turn, in order. When the model asks for several tools in one step only the first call carries a thought
+    signature, so sending each call as its own turn is rejected with 400 INVALID_ARGUMENT (BUG-001)."""
+    contents: list[Any] = []
+    previous: str | None = None
+    for item in history:
+        kind = item["kind"]
+        part = _part(item, types)
+        if kind in ("tool_call", "tool_result") and kind == previous:
+            contents[-1].parts.append(part)
+        else:
+            role = "model" if kind in ("assistant", "tool_call") else "user"
+            contents.append(types.Content(role=role, parts=[part]))
+        previous = kind
+    return contents
+
+
+def _part(item: HistoryItem, types: Any) -> Any:
     kind = item["kind"]
-    if kind == "user":
-        return types.Content(role="user", parts=[types.Part(text=item["text"])])
-    if kind == "assistant":
-        return types.Content(role="model", parts=[types.Part(text=item["text"])])
+    if kind in ("user", "assistant"):
+        return types.Part(text=item["text"])
     if kind == "tool_call":
-        return types.Content(role="model", parts=[types.Part(
-            function_call=types.FunctionCall(name=item["name"], args=item["args"]),
-            thought_signature=item.get("signature"))])
-    return types.Content(role="user", parts=[types.Part(
-        function_response=types.FunctionResponse(name=item["name"], response={"result": item["result"]}))])
+        return types.Part(function_call=types.FunctionCall(name=item["name"], args=item["args"]),
+                          thought_signature=item.get("signature"))
+    return types.Part(function_response=types.FunctionResponse(name=item["name"],
+                                                               response={"result": item["result"]}))
 
 
 def build_provider(provider: str | None, model: str | None, api_key: str | None) -> GeminiProvider | None:

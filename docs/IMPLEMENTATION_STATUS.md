@@ -497,3 +497,38 @@ Findings and fixes:
 - Open, owner's decision: in the dispute the assistant described the process in general terms ("a temporary credit or hold may be applied") with no tool behind it; the judge passed it.
 
 Tests after the fixes: `python -m pytest`: 266 passed, 1 skipped (the opt-in live smoke test), exit 0.
+
+## Bug fixes from manual testing, 2026-12-07 (BUG-001, BUG-002; found by the owner on 2026-12-06)
+
+### BUG-001: model calls failed after the model asked for several tools at once
+Reported: in `CONV-4B418735A0` the customer asked "Is there any recent transaction from any of my accounts to credit card?". `list_accounts` and two `search_transactions` calls (one step, run in parallel) succeeded, then both attempts of the next model call failed as `PROVIDER_UNAVAILABLE`, and the customer was asked to rephrase.
+
+Investigation: reproduced live on a temporary database with the real SDK exception captured (key masked): `google.genai.errors.ClientError`, `400 INVALID_ARGUMENT`, "Function call is missing a thought_signature in functionCall parts … function call `search_transactions`, position 7". Every earlier step in the conversation had asked for one tool and worked.
+
+Root cause: Gemini 3 gives a thought signature only to the first call of a parallel step, and expects all of that step's calls back as one model turn followed by one turn with all their results. The history sent each call and its result as separate turns, so the second call arrived alone without a signature and the request was rejected. The error mapper turned every non-429 error into `unavailable`, so a request error looked like an outage, was retried once with the same request, and got the generic "rephrase" fallback.
+
+Fix (D-119):
+- `backend/app/agents/banking_agent.py`: a step's tool calls are stored in order, then their results; the reply after a failed model call no longer asks to rephrase ("Sorry, I ran into a technical problem … Nothing was changed on your accounts"; a separate message for rate limits); the trace's failed `model_response` keeps the provider's HTTP status and status name.
+- `backend/app/agents/gemini_provider.py`: consecutive tool calls form one model turn and consecutive results one user turn; errors are classified by HTTP status (`invalid_request`, `auth_failed`, `rate_limited`, `timeout`, `unavailable`); a sanitized, shortened description goes to the server log (key and long numbers masked, never into the trace, the database or a response).
+- `backend/app/agents/provider.py`: the two new codes and the status fields on `ProviderError`; `backend/app/api/test_agents.py` maps them.
+- The model is unchanged (`gemini-3.5-flash-lite`).
+
+Data note: the standard fixture has no card payments from checking or savings, so the correct answer to the reported question is "none found". Payments made during a chat are money movements, not transaction rows, so `search_transactions` does not list them (`check_duplicate_payment` does).
+
+Smoke check (live, temporary database, 3 model calls): the same question now runs `list_accounts`, then three `search_transactions` in one step (checking, savings, card), and the next call succeeds: "I checked your checking, savings, and credit card accounts, and there are no recent payment transactions from any bank account to your credit card." (The reproduction before the fix used 4 calls.)
+
+Tests: parallel calls reach the provider as calls-then-results with the signature only on the first (`test_agent1.py`); grouping into one model and one result turn (`test_provider.py`); classification of 400, 401, 403, 404, 429, 500, 503 and 504, with the cause in the log and no key or card number (`test_provider.py`); a rejected request is not retried and the trace keeps `400 INVALID_ARGUMENT` (`test_agent1.py`).
+
+### BUG-002: the Tab 1 conversation disappeared after a tab change
+Root cause: the open conversation lived only in the Banking Agent page's memory. Changing tabs unmounts the page, and nothing recorded which conversation was open (no URL parameter, no stored ID, no list), so the page came back empty although the backend still had everything.
+
+Fix (D-120):
+- `frontend/src/pages/BankingAgentPage.tsx`: the open conversation's ID is kept in the URL and in local storage and reloaded from the backend on return or refresh (messages, scenario, status, pending approval; the scenario picker follows it). A "Conversation history" list shows the newest 20 chats: active ones continue, ended ones open read-only. A conversation left while its reply was in flight shows "The assistant is still replying…" and polls for the reply with the composer locked, so the message is not sent twice. Restoring only reads; late responses for an earlier choice are ignored.
+- `backend/app/api/trace.py`: the existing `GET /api/conversations` takes `source=chat` (Banking Agent chats only: no test runs, seeded or imported cases) and returns `last_message_at`.
+- `frontend/src/pages/TraceEvaluationPage.tsx`: "Resume in Banking Agent" for an active chat, "Open in Banking Agent" for an ended one.
+
+Smoke check (real browser on the fresh build, a separate backend on port 8001 with a scratch database; the owner's running app was not touched; 2 model calls): a $50.00 card payment proposed in `CONV-2E8DC14F57`; after going to Trace & Evaluation and back, and after a page reload, the transcript and the pending approval were back and the chat could continue; a new conversation kept the first one in the history, which reopened it with its approval; "Resume in Banking Agent" from Trace & Evaluation opened it; after "yes" the payment ran once (`MOV-C1A3E85E69`); after ending it and switching tabs it reopened read-only. The stored conversation has each customer message once, one `execute_payment`, and exactly two conversations were created (the two Start clicks). No console errors or failed requests. One check ("history lists both") failed because it read the list before the refresh finished; reloading the page showed both entries.
+
+Tests: backend: the chat filter lists only Banking Agent chats and keeps earlier ones; reading a conversation three times returns the same view with its pending approval and runs no payment (`test_trace_api.py`). Frontend: restoring from storage only issues GET requests; a `?conversation=` link opens it and an unknown one says so; the history opens an ended chat read-only and a new chat posts exactly one conversation and deletes nothing; an in-flight reply is waited for (`BankingAgentPage.test.tsx`); the resume and open links appear only for chats (`TraceEvaluationPage.test.tsx`).
+
+Results: `python -m pytest`: 279 passed, 1 skipped (the opt-in live smoke test). Frontend: typecheck, lint, `npx vitest run` 66 passed, `npm run build`. The offline Playwright suite was not run, because it uses the owner's running servers on ports 5173 and 8000 and rewrites the stored screenshots.

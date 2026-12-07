@@ -34,17 +34,30 @@ class ModelTurn:
 
 
 HistoryItem = dict[str, Any]
-"""One of: {"kind":"user","text"}, {"kind":"assistant","text"}, {"kind":"tool_call","name","args"},
-{"kind":"tool_result","name","result"}."""
+"""One of: {"kind":"user","text"}, {"kind":"assistant","text"}, {"kind":"tool_call","name","args","signature"},
+{"kind":"tool_result","name","result"}. When one model step asks for several tools, its tool_call items come first,
+in the model's order, followed by their tool_result items in the same order (BUG-001: Gemini needs one model turn
+holding all of a step's calls, then one turn holding all of their results)."""
+
+ProviderErrorCode = Literal["timeout", "unavailable", "rate_limited", "invalid_output", "invalid_request",
+                            "auth_failed"]
 
 
 class ProviderError(Exception):
-    """Raised for timeouts, unavailable providers and malformed output. Callers never treat this as success."""
+    """Raised for any failed model call. Callers never treat this as success.
 
-    def __init__(self, code: Literal["timeout", "unavailable", "rate_limited", "invalid_output"],
-                 message: str = "") -> None:
+    Codes: timeout and unavailable (network or server side, worth one retry); rate_limited (quota, a retry would fail
+    again); invalid_request (the provider rejected the request itself, HTTP 400/404/422: a bug on our side, a retry
+    sends the same request); auth_failed (wrong or missing key, HTTP 401/403); invalid_output (the reply could not be
+    used). http_status and provider_status are the provider's own status (for example 400 and INVALID_ARGUMENT), kept
+    for the trace; they never contain message text."""
+
+    def __init__(self, code: ProviderErrorCode, message: str = "", *, http_status: int | None = None,
+                 provider_status: str | None = None) -> None:
         super().__init__(message or code)
         self.code = code
+        self.http_status = http_status
+        self.provider_status = provider_status
 
 
 class ModelProvider(Protocol):

@@ -6,7 +6,7 @@ shows up as a gap instead of silently disappearing.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -22,18 +22,22 @@ def _error(status: int, code: str, message: str) -> HTTPException:
 
 
 @router.get("/conversations")
-def list_conversations(request: Request, limit: int = 50) -> dict[str, Any]:
+def list_conversations(request: Request, limit: int = 50, source: Literal["chat"] | None = None) -> dict[str, Any]:
+    """Newest first. source=chat lists only Banking Agent (Tab 1) chats: no test runs, seeded or imported cases. It
+    backs the Tab 1 conversation history (BUG-002)."""
     limit = max(1, min(limit, 100))
+    only_chats = " AND c.environment = 'manual_demo' AND c.fixture_label IS NULL" if source == "chat" else ""
     conn = connect(request.app.state.settings.database_path)
     try:
         rows = conn.execute(
             "SELECT c.id, c.scenario_id, c.status, c.runtime_mode, c.environment, c.fixture_label, c.model_id, c.created_at, "
             "(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count, "
+            "(SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id = c.id) AS last_message_at, "
             "(SELECT COUNT(*) FROM trace_events t WHERE t.conversation_id = c.id) AS event_count "
             "FROM conversations c "
             # The seeded dashboard dataset is opened from Tab 6 by link, not listed here (D-102).
-            "WHERE NOT EXISTS (SELECT 1 FROM analytics_cases d WHERE d.conversation_id = c.id AND d.source = 'seeded') "
-            "ORDER BY c.created_at DESC, c.id DESC LIMIT ?",
+            "WHERE NOT EXISTS (SELECT 1 FROM analytics_cases d WHERE d.conversation_id = c.id AND d.source = 'seeded')"
+            f"{only_chats} ORDER BY c.created_at DESC, c.id DESC LIMIT ?",
             (limit,),
         ).fetchall()
         return {"conversations": [dict(r) for r in rows]}

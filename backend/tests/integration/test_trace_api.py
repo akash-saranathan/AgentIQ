@@ -52,3 +52,45 @@ def test_complete_then_message_and_complete_again_are_refused(tmp_path):
         refused = client.post(f"/api/conversations/{cid}/messages", json={"content": "still there?"})
     assert refused.status_code == 409
     assert refused.json()["detail"]["code"] == "CONVERSATION_NOT_ACTIVE"
+
+
+def test_chat_history_lists_only_banking_agent_chats_and_keeps_earlier_ones(tmp_path):
+    """BUG-002: Tab 1's history. Test runs and seeded or imported cases are not chats; a new chat deletes nothing."""
+    from backend.app.agents.banking_agent import Agent1Service
+    from backend.app.storage.db import connect
+
+    with _client(tmp_path, []) as client:
+        first = client.post("/api/conversations", json={"scenario_id": "account_inquiry_balances"}).json()
+        second = client.post("/api/conversations", json={"scenario_id": "card_payment_success"}).json()
+        conn = connect(tmp_path / "trace-api.db")
+        try:
+            run = Agent1Service(conn, client.app.state.provider).start_conversation("card_payment_success", "preprod")
+            seeded = Agent1Service(conn, client.app.state.provider).start_conversation("card_payment_success")
+            conn.execute("UPDATE conversations SET fixture_label = 'seeded_illustrative: x' WHERE id = ?",
+                         (seeded["conversation_id"],))
+        finally:
+            conn.close()
+        chats = client.get("/api/conversations", params={"source": "chat"}).json()["conversations"]
+        everything = client.get("/api/conversations").json()["conversations"]
+        assert client.get("/api/conversations", params={"source": "other"}).status_code == 422
+    assert [c["id"] for c in chats] == [second["conversation_id"], first["conversation_id"]]
+    assert chats[0]["last_message_at"] and chats[0]["message_count"] == 1
+    assert {run["conversation_id"], seeded["conversation_id"]} <= {c["id"] for c in everything}
+
+
+def test_restoring_a_conversation_is_read_only_and_keeps_its_pending_approval(tmp_path):
+    """BUG-002: Tab 1 restores by reading the conversation again; that must never repeat a message or a payment."""
+    turns = [ModelTurn(tool_calls=(ToolCall("prepare_payment", {"card_id": "CARD-1001", "amount": "75.00",
+                                                                "from_account_id": "ACC-1001-CHK"}),)),
+             ModelTurn(text="I've prepared that for you.")]
+    with _client(tmp_path, turns) as client:
+        cid = client.post("/api/conversations", json={"scenario_id": "card_payment_success"}).json()["conversation_id"]
+        client.post(f"/api/conversations/{cid}/messages", json={"content": "Pay $75 on my card from checking"})
+        views = [client.get(f"/api/conversations/{cid}").json() for _ in range(3)]
+        trace = client.get(f"/api/conversations/{cid}/trace").json()
+    assert views[0] == views[1] == views[2]
+    assert views[0]["status"] == "active" and views[0]["scenario_id"] == "card_payment_success"
+    assert views[0]["pending_action"]["amount"] == "$75.00"
+    assert views[0]["messages"][-1]["content"].startswith("Please confirm: pay $75.00")
+    assert [m["actor"] for m in views[0]["messages"]].count("customer") == 1
+    assert not any(e["tool_name"] == "execute_payment" for e in trace["events"])  # still waiting for a yes

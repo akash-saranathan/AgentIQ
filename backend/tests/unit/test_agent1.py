@@ -5,6 +5,8 @@ import pytest
 from backend.app.agents.banking_agent import (
     FALLBACK,
     MAX_STEPS,
+    RATE_LIMIT_FALLBACK,
+    TECHNICAL_FALLBACK,
     Agent1Service,
     ConversationNotFound,
     classify_decision,
@@ -283,7 +285,8 @@ def test_provider_timeout_gives_a_safe_fallback_and_no_state_change(db):
     conv = start(svc, "card_payment_success")
     snap = snap_of(db, conv)
     out = svc.send_message(conv, "What's my balance?")
-    assert out["reply"]["content"] == FALLBACK
+    assert out["reply"]["content"] == TECHNICAL_FALLBACK
+    assert "rephrase" not in out["reply"]["content"]  # the question was fine; the model call failed
     assert tool_rows(db, conv)[0]["error_code"] == "PROVIDER_TIMEOUT"
     assert balance(db, snap, CHK) == 425_000
 
@@ -429,7 +432,7 @@ def test_retries_are_bounded(db):
     clock = Clock()
     svc, provider = service(db, [ProviderError("unavailable"), ProviderError("unavailable"), text("late")], clock)
     conv = start(svc, "account_inquiry_balances")
-    assert svc.send_message(conv, "Balance?")["reply"]["content"] == FALLBACK
+    assert svc.send_message(conv, "Balance?")["reply"]["content"] == TECHNICAL_FALLBACK
     assert len(provider.calls) == 2
 
 
@@ -437,7 +440,7 @@ def test_malformed_output_is_not_retried(db):
     clock = Clock()
     svc, provider = service(db, [ProviderError("invalid_output"), text("never used")], clock)
     conv = start(svc, "account_inquiry_balances")
-    assert svc.send_message(conv, "Balance?")["reply"]["content"] == FALLBACK
+    assert svc.send_message(conv, "Balance?")["reply"]["content"] == TECHNICAL_FALLBACK
     assert len(provider.calls) == 1
 
 
@@ -447,7 +450,7 @@ def test_no_retry_once_the_turn_budget_is_spent(db, monkeypatch):
     clock = Clock()
     svc, provider = service(db, [ProviderError("timeout"), text("would have worked")], clock)
     conv = start(svc, "account_inquiry_balances")
-    assert svc.send_message(conv, "Balance?")["reply"]["content"] == FALLBACK
+    assert svc.send_message(conv, "Balance?")["reply"]["content"] == TECHNICAL_FALLBACK
     assert len(provider.calls) == 1
 
 
@@ -455,6 +458,36 @@ def test_rate_limit_is_reported_and_not_retried(db):
     clock = Clock()
     svc, provider = service(db, [ProviderError("rate_limited"), text("never used")], clock)
     conv = start(svc, "account_inquiry_balances")
-    assert svc.send_message(conv, "Balance?")["reply"]["content"] == FALLBACK
+    assert svc.send_message(conv, "Balance?")["reply"]["content"] == RATE_LIMIT_FALLBACK
     assert len(provider.calls) == 1
     assert tool_rows(db, conv)[0]["error_code"] == "PROVIDER_RATE_LIMITED"
+
+
+def test_a_rejected_request_is_not_retried_and_the_trace_keeps_the_provider_status(db):
+    clock = Clock()
+    rejected = ProviderError("invalid_request", http_status=400, provider_status="INVALID_ARGUMENT")
+    svc, provider = service(db, [rejected, text("never used")], clock)
+    conv = start(svc, "account_inquiry_balances")
+    assert svc.send_message(conv, "Balance?")["reply"]["content"] == TECHNICAL_FALLBACK
+    assert len(provider.calls) == 1  # the same request would be rejected again
+    row = db.execute("SELECT error_code, output_json FROM trace_events WHERE conversation_id=? AND "
+                     "event_type='model_response'", (conv,)).fetchone()
+    assert row["error_code"] == "PROVIDER_INVALID_REQUEST"
+    assert __import__("json").loads(row["output_json"]) == {"http_status": 400, "provider_status": "INVALID_ARGUMENT"}
+
+
+def test_parallel_tool_calls_go_back_as_all_calls_then_all_results_in_order(db):
+    """BUG-001: two calls from one model step must reach the provider as one block of calls, then their results."""
+    clock = Clock()
+    both = ModelTurn(tool_calls=(ToolCall("search_transactions", {"source_id": CHK}, signature=b"sig-1"),
+                                 ToolCall("search_transactions", {"source_id": SAV})))
+    svc, provider = service(db, [both, text("No card payments from checking or savings recently.")], clock)
+    conv = start(svc, "txn_inquiry_ambiguous_coffee")
+    out = svc.send_message(conv, "Any recent transactions from my accounts to my credit card?")
+    assert out["reply"]["content"] == "No card payments from checking or savings recently."
+    turn = provider.calls[1]["history"][-4:]
+    assert [(i["kind"], i.get("args", {}).get("source_id")) for i in turn] == [
+        ("tool_call", CHK), ("tool_call", SAV), ("tool_result", None), ("tool_result", None)]
+    assert [i.get("signature") for i in turn[:2]] == [b"sig-1", None]
+    assert [r["result"]["status"] for r in turn[2:]] == ["ok", "ok"]
+    assert len(turn[2]["result"]["data"]["transactions"]) == 2 and turn[3]["result"]["data"]["count"] == 0

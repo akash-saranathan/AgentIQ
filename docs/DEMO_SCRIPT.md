@@ -25,6 +25,7 @@ The bank, its customer (Jordan Lee) and all transactions are fictional fixtures.
 1. Scenario **Credit card payment · standard**, **New conversation**.
 2. Type: `Pay $500 on my card from checking.`
 3. The assistant prepares the payment; the approval panel shows the amount, From (Everyday Checking ****4821), To (Rewards Card ****0056) and the expiry time (10 minutes). Nothing has moved yet.
+   Optional: open another tab and come back, or reload the page. The conversation and its approval are still there; **Conversation history** lists every chat.
 4. Type `yes`. The payment runs; the assistant reports it with a reference. Ask `What's my checking balance now?`: $3,750.00.
 5. Click **End conversation**, then **Evaluate in Trace & Evaluation** to go to Tab 2.
 

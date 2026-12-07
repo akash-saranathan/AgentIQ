@@ -154,10 +154,13 @@ def sample(config_id: str, request: Request, version: int | None = None) -> dict
         result = CustomerAgent(customer, config).next_turn([{"speaker": "assistant", "text": GREETING}])
     except ProviderError as exc:
         codes = {"timeout": "PROVIDER_TIMEOUT", "unavailable": "PROVIDER_UNAVAILABLE",
-                 "rate_limited": "PROVIDER_RATE_LIMITED", "invalid_output": "CUSTOMER_OUTPUT_INVALID"}
+                 "rate_limited": "PROVIDER_RATE_LIMITED", "invalid_output": "CUSTOMER_OUTPUT_INVALID",
+                 "invalid_request": "PROVIDER_INVALID_REQUEST", "auth_failed": "PROVIDER_AUTH_FAILED"}
         messages = {"timeout": "The model did not answer in time.", "unavailable": "The model is unavailable.",
                     "rate_limited": "The model's usage limit was reached. Try again later.",
-                    "invalid_output": "The model's reply did not match the required format."}
+                    "invalid_output": "The model's reply did not match the required format.",
+                    "invalid_request": "The model rejected the request. The server log has the details.",
+                    "auth_failed": "The model refused the API key. Check LLM_API_KEY in .env and restart the backend."}
         raise _error(502 if exc.code == "invalid_output" else 503, codes[exc.code], messages[exc.code]) from None
     return {
         "run_ref": f"{config_id}@v{used}",

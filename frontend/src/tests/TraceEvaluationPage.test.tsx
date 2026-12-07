@@ -94,6 +94,27 @@ describe("Trace & Evaluation page (Tab 2)", () => {
     expect(await screen.findByText(/Live chat from Banking Agent, answered by the live model\. Model: model-x\./))
       .toBeInTheDocument();
     expect(screen.getByTestId("source-label")).toHaveTextContent(/each tagged/);
+    // An active Banking Agent chat can be picked up again where it was left (BUG-002).
+    expect(screen.getByRole("link", { name: "Resume in Banking Agent" }))
+      .toHaveAttribute("href", "/banking-agent?conversation=CONV-T1");
+  });
+
+  it("a test run or imported trace offers no resume link; an ended chat opens read-only in Banking Agent", async () => {
+    const view = (status: string, environment: string) => json({ ...trace, conversation: { scenario_id: "card_payment_success",
+      status, environment, runtime_mode: "live_model", fixture_label: null, model_id: "m", created_at: "t" } });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).endsWith("/trace")
+      ? view("active", "preprod") : json(conversations)));
+    const first = renderAt("/trace-evaluation?conversation=CONV-T1");
+    expect(await screen.findByText(/Still active: end it in Banking Agent/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /in Banking Agent/ })).not.toBeInTheDocument();
+    first.unmount();
+
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).endsWith("/trace")
+      ? view("completed", "manual_demo") : json(conversations)));
+    renderAt("/trace-evaluation?conversation=CONV-T1");
+    expect(await screen.findByRole("link", { name: "Open in Banking Agent" }))
+      .toHaveAttribute("href", "/banking-agent?conversation=CONV-T1");
+    expect(screen.getByRole("link", { name: "Review in Annotation" })).toBeInTheDocument();
   });
 
   it("an unknown conversation shows an error and offers nothing to evaluate", async () => {

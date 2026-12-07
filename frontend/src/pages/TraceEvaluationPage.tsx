@@ -15,6 +15,10 @@ const STATUS_TONE: Record<string, Tone> = {
   blocked: "warn",
 };
 
+/** A Banking Agent (Tab 1) chat, which that tab can resume; not a test run, seeded case or imported trace. */
+const isChat = (c: { environment: string; fixture_label: string | null }) =>
+  c.environment === "manual_demo" && !c.fixture_label;
+
 function Json({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <span className="muted">none</span>;
   return <pre className="json">{JSON.stringify(value, null, 2)}</pre>;
@@ -155,9 +159,21 @@ export function TraceEvaluationPage() {
                   {" "}
                   {trace.conversation.status === "completed" ? (
                     <Link to={`/annotation?case=${encodeURIComponent(trace.conversation_id)}`}>Review in Annotation</Link>
+                  ) : isChat(trace.conversation) ? (
+                    <span>
+                      Still active:{" "}
+                      <Link to={`/banking-agent?conversation=${encodeURIComponent(trace.conversation_id)}`}>Resume in Banking Agent</Link>
+                      {" "}to continue it, or end it there before it can be reviewed.
+                    </span>
                   ) : (
                     <span>Still active: end it in Banking Agent before it can be reviewed.</span>
                   )}
+                  {trace.conversation.status === "completed" && isChat(trace.conversation) ? (
+                    <>
+                      {" · "}
+                      <Link to={`/banking-agent?conversation=${encodeURIComponent(trace.conversation_id)}`}>Open in Banking Agent</Link>
+                    </>
+                  ) : null}
                 </p>
               ) : null}
               <div className="metric-row">

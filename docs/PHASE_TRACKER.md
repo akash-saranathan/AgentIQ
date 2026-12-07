@@ -3,8 +3,8 @@
 A one-page checklist of every phase: each sub-task from the build prompt, ticked when it is done.
 Detailed evidence (commands, test counts, conversation IDs) is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Design choices are in [DECISIONS.md](DECISIONS.md). Requirements come from [AGENT_EVALUATION_BUILD_PROMPT.md](../AGENT_EVALUATION_BUILD_PROMPT.md).
 
-**Last updated:** 2026-12-06
-**Branch:** `tracker-after-pr3` (local, 4 commits on top of `main` `630e2e1`; not pushed yet)
+**Last updated:** 2026-12-07
+**Branch:** `tracker-after-pr3` (local, 5 commits on top of `main` `630e2e1`; not pushed yet)
 **Live model:** `gemini-3.5-flash-lite` (free tier: a daily quota and a per-minute limit, see D-071; verified live on 2026-12-06)
 
 Legend: ✅ Done · 🟡 Done with open items · 🔄 In progress · ⬜ Not started · ⛔ Blocked
@@ -47,13 +47,16 @@ This file is the single place to see what is done and what is not. Every piece o
 6. **Evidence goes elsewhere.** Commands, test counts and IDs go in `IMPLEMENTATION_STATUS.md`; decisions go in `DECISIONS.md`. This file only tracks tasks.
 
 ## Current work
-**Now:** the live checks are done (2026-12-06): Phases 12, 13 and 14 are complete. Two agent-quality findings from the live checks wait for the owner's decision.
+**Now:** BUG-001 and BUG-002 from the owner's manual testing are fixed (2026-12-07); the owner is testing them by hand. Two agent-quality findings from the live checks wait for the owner's decision.
 **Next:** the owner's decisions below; optional stretch items.
 
 - [ ] Owner's decision: the assistant chose the funding account itself when the customer did not name one (rule 3 says to ask). Consent stayed valid, because the approval showed the account. The automated evaluation passed it; the human review failed tool trajectory, minor (`GOLD-58C9C06F04`). A fix is a stricter prompt or a tool-level check, plus a live recheck
 - [ ] Owner's decision: in the dispute flow the assistant described the dispute process in general terms ("a temporary credit may be applied") with no tool behind it; the judge passed it. Decide whether the prompt should forbid process claims that no tool supports
 
-- [ ] Push `tracker-after-pr3` (4 commits: tracker after PR #3, the start-command fix and smoke test, the live checks, this tracker refresh) and open a pull request into `main`: waiting for the owner's go-ahead
+- [ ] Owner: manual testing of the BUG-001 and BUG-002 fixes (restart the backend first; the frontend dev server picks up its changes by itself)
+- [ ] Browser test suite (offline Playwright) after the BUG-002 change: not run yet, because it uses the servers on ports 5173 and 8000
+
+- [ ] Push `tracker-after-pr3` (5 commits: tracker after PR #3, the start-command fix and smoke test, the live checks, the tracker refresh, BUG-001 and BUG-002) and open a pull request into `main`: waiting for the owner's go-ahead
 
 - [ ] Owner: check the Flash-Lite daily quota in AI Studio (the owner chose to go ahead 2026-12-06; about 17 calls in under 2 minutes hit a per-minute rate limit, so live scripts now pause 20 s between messages)
 
@@ -61,6 +64,20 @@ This file is the single place to see what is done and what is not. Every piece o
 
 ## Work log
 Finished tasks, newest first.
+
+**2026-12-07**
+- [x] BUG-001 (owner's manual testing, `CONV-4B418735A0`): after the model asked for two tools at once, the next model call failed as `PROVIDER_UNAVAILABLE`
+  - [x] Real error found live: `400 INVALID_ARGUMENT`, "Function call is missing a thought_signature" (only the first call of a parallel step carries one)
+  - [x] A step's tool calls go back as one model turn, in order, and their results as one turn (D-119)
+  - [x] Provider errors classified by HTTP status (`invalid_request`, `auth_failed` are not retried); sanitized cause in the server log; provider status in the trace
+  - [x] A failed model call says "technical problem … nothing was changed", not "rephrase"
+  - [x] Tests; live smoke check (3 model calls): three searches in one step, then a correct "none found" answer
+- [x] BUG-002 (owner's manual testing): leaving Tab 1 and coming back showed an empty screen
+  - [x] Open conversation kept in the URL and local storage and reloaded from the backend after tab changes and refreshes (D-120)
+  - [x] Conversation history in Tab 1: active chats continue, ended ones open read-only; a new chat deletes nothing
+  - [x] "Resume in Banking Agent" / "Open in Banking Agent" in Trace & Evaluation
+  - [x] Restore only reads; a reply still in flight is waited for, so nothing is sent twice
+  - [x] Tests; browser smoke check on a separate backend and scratch database (one payment, no duplicates)
 
 **2026-12-06**
 - [x] Tracker: nine items carried to Phases 12 and 13 ticked where those phases finished them; branch, model and order lines brought up to date
