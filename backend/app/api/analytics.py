@@ -98,17 +98,28 @@ def preprod_failures(request: Request, candidate: str | None = None, metric: str
         conn.close()
 
 
-def _prod_filters(window: int, version: str | None, scenario: str | None, cohort: str | None, source: str,
-                  metric: str | None) -> mon.ProdFilters:
+def _prod_filters(window: str, date_from: str | None, date_to: str | None, version: str | None, scenario: str | None,
+                  cohort: str | None, source: str, metric: str | None) -> mon.ProdFilters:
     if window not in mon.WINDOWS:
-        raise _error("FILTER_INVALID", "The current window must be 7 or 14 days.")
+        raise _error("FILTER_INVALID", "The current window must be the last 7, 14 or 21 days, all days, or a custom "
+                                       "range.")
+    if window == "custom":
+        if not date_from or not date_to:
+            raise _error("FILTER_INVALID", "A custom range needs a start date and an end date.")
+        for value in (date_from, date_to):
+            if not _DATE.match(value):
+                raise _error("FILTER_INVALID", "Dates must be written as YYYY-MM-DD.")
+        if date_from > date_to:
+            raise _error("FILTER_INVALID", "The start date is after the end date.")
+    else:
+        date_from = date_to = None  # dates only shape a custom range
     if source not in (*rd.SOURCES, "all"):
         raise _error("FILTER_INVALID", "Provenance must be seeded, executed or all.")
     if cohort and cohort not in rd.COHORTS:
         raise _error("FILTER_INVALID", "Cohort must be normal or abnormal.")
     if metric and metric not in _METRIC_KEYS:
         raise _error("FILTER_INVALID", "Unknown metric.")
-    return mon.ProdFilters(window_days=window, agent_version=version or None, scenario_id=scenario or None,
+    return mon.ProdFilters(window=window, range_from=date_from, range_to=date_to, agent_version=version or None, scenario_id=scenario or None,
                            cohort=cohort or None, source=source, metric=metric or "factual_accuracy")
 
 
@@ -126,26 +137,32 @@ def production_seed(request: Request) -> dict[str, Any]:
 
 
 @router.get("/production")
-def production(request: Request, window: int = 7, version: str | None = None, scenario: str | None = None,
-               cohort: str | None = None, source: str = "seeded", metric: str | None = None) -> dict[str, Any]:
-    f = _prod_filters(window, version, scenario, cohort, source, metric)
+def production(request: Request, window: str = "7", date_from: str | None = None, date_to: str | None = None,
+               version: str | None = None, scenario: str | None = None, cohort: str | None = None,
+               source: str = "seeded", metric: str | None = None) -> dict[str, Any]:
+    f = _prod_filters(window, date_from, date_to, version, scenario, cohort, source, metric)
     conn = connect(request.app.state.settings.database_path)
     try:
         return mon.dashboard(conn, f)
+    except mon.WindowError as e:
+        raise _error("FILTER_INVALID", str(e)) from e
     finally:
         conn.close()
 
 
 @router.get("/production/failures")
-def production_failures(request: Request, window: int = 7, version: str | None = None, scenario: str | None = None,
+def production_failures(request: Request, window: str = "7", date_from: str | None = None,
+                        date_to: str | None = None, version: str | None = None, scenario: str | None = None,
                         cohort: str | None = None, source: str = "seeded", metric: str | None = None,
                         critical: bool = False, period: str = "current") -> dict[str, Any]:
     """Every failed result behind an alert or a monitoring number, in the current (or baseline) window."""
     if period not in ("current", "baseline"):
         raise _error("FILTER_INVALID", "Period must be current or baseline.")
-    f = _prod_filters(window, version, scenario, cohort, source, metric)
+    f = _prod_filters(window, date_from, date_to, version, scenario, cohort, source, metric)
     conn = connect(request.app.state.settings.database_path)
     try:
         return {"metric": metric, "critical_only": critical, **mon.drill(conn, f, metric, critical, period)}
+    except mon.WindowError as e:
+        raise _error("FILTER_INVALID", str(e)) from e
     finally:
         conn.close()

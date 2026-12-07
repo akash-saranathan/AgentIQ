@@ -2,6 +2,8 @@
 
 from datetime import date, timedelta
 
+import pytest
+
 from backend.app.analytics import monitoring as mon
 from backend.app.analytics.monitoring import Period
 
@@ -41,6 +43,36 @@ def test_windows_are_anchored_to_the_data_and_never_overlap():
     assert mon.periods(None, None, 7) == (None, None)
 
 
+def test_the_window_can_be_21_days_all_days_or_a_custom_range():
+    # 21 days: the baseline is shortened to the 9 days before it.
+    base, cur = mon.periods("2026-11-06", "2026-12-05", "21")
+    assert (cur.start.isoformat(), cur.days) == ("2026-11-15", 21)
+    assert (base.start.isoformat(), base.end.isoformat(), base.days) == ("2026-11-06", "2026-11-14", 9)
+    # All days: the whole span, and no baseline at all, so nothing is compared.
+    base, cur = mon.periods("2026-11-06", "2026-12-05", "all")
+    assert base is None and (cur.start.isoformat(), cur.end.isoformat(), cur.days) == ("2026-11-06", "2026-12-05", 30)
+    # Custom: the given days; a range that runs past the data is trimmed to it.
+    base, cur = mon.periods("2026-11-06", "2026-12-05", "custom", "2026-11-25", "2026-11-30")
+    assert (cur.start.isoformat(), cur.end.isoformat()) == ("2026-11-25", "2026-11-30")
+    assert (base.start.isoformat(), base.end.isoformat()) == ("2026-11-06", "2026-11-19")
+    base, cur = mon.periods("2026-11-06", "2026-12-05", "custom", "2026-11-10", "2026-12-31")
+    assert (cur.start.isoformat(), cur.end.isoformat()) == ("2026-11-10", "2026-12-05")
+    assert (base.start.isoformat(), base.end.isoformat()) == ("2026-11-06", "2026-11-09")
+    assert mon.periods("2026-11-06", "2026-12-05", "custom", "2026-11-01", "2026-11-20")[0] is None
+    with pytest.raises(mon.WindowError, match="runs from 2026-11-06 to 2026-12-05"):
+        mon.periods("2026-11-06", "2026-12-05", "custom", "2026-12-10", "2026-12-20")
+
+
+def test_the_page_says_when_the_baseline_is_shortened_or_absent():
+    records = [r for i in range(21) for r in factual(i, 10, 0)]
+    base, cur = mon.periods(day(0), day(20), "custom", day(9), day(15))
+    notes = [n["text"] for n in mon.comparability(mon.window_summary(records, base), mon.window_summary(records, cur))["notes"]]
+    assert notes[0] == f"The baseline is shortened to 9 days ({day(0)} to {day(8)}) so it ends before the current window starts."
+    base, cur = mon.periods(day(0), day(20), "all")
+    notes = mon.comparability(None, mon.window_summary(records, cur), "all")["notes"]
+    assert notes[0]["text"].startswith("All days is an overview of the whole dataset: there is no baseline")
+
+
 def test_series_is_in_date_order_fills_empty_days_and_pools_counts_rather_than_averaging_rates():
     records = factual(0, 1, 1) + factual(2, 30, 0)  # day 1 has no conversations
     points = mon.series(records, "factual_accuracy", day(0), day(2))
@@ -60,12 +92,12 @@ def test_the_rolling_window_is_seven_days():
     assert not points[6]["rolling"]["partial"] and points[5]["rolling"]["partial"]
 
 
-def _alerts(records, base_days=range(0, 14), window_days=7):
-    base, cur = mon.periods(day(0), day(20), window_days)
+def _alerts(records, base_days=range(0, 14), window="7", range_from=None, range_to=None):
+    base, cur = mon.periods(day(0), day(20), window, range_from, range_to)
     b, c = mon.window_summary(records, base), mon.window_summary(records, cur)
     segs = {k: mon.breakdown(records, base, cur, k) for k in mon.METRIC_KEYS}
     ser = {k: mon.series(records, k, day(0), day(20)) for k in mon.METRIC_KEYS}
-    return mon.alerts(records, b, c, cur, segs, ser, window_days)
+    return mon.alerts(records, b, c, cur, segs, ser, window)
 
 
 def _baseline():
@@ -83,7 +115,27 @@ def test_threshold_boundaries_are_inclusive_and_set_the_severity():
     assert [a["severity"] for a in _alerts(_baseline() + current(90))] == ["warning"]        # 90% = soft
     hard = _alerts(_baseline() + current(89))[0]                                               # 89% = hard
     assert hard["severity"] == "serious" and hard["title"] == "Factual accuracy: hard breach"
-    assert "89.0% (89 of 100)" in hard["summary"] and "−11.0 pp" in hard["summary"]
+    assert "89.0% (89 of 100) in the last 7 days" in hard["summary"] and "−11.0 pp" in hard["summary"]
+
+
+def test_alerts_follow_a_custom_range_that_ends_before_the_data_does():
+    # A breach on days 14-16 that has recovered by day 20. A range over days 14-16 alerts and dates the breach inside
+    # the range, although the series runs on to day 20 above the threshold, where a run that must end on the last day
+    # of data would find nothing.
+    records = _baseline() + [r for i in range(14, 17) for r in factual(i, 30, 5)] + \
+        [r for i in range(17, 21) for r in factual(i, 200, 0)]
+    found = _alerts(records, window="custom", range_from=day(14), range_to=day(16))
+    hard = next(a for a in found if a["id"] == "threshold:factual_accuracy")
+    assert f"85.7% (90 of 105) from {day(14)} to {day(16)}, against 100.0% in the baseline" in hard["summary"]
+    assert hard["since"] == day(14)
+    assert [a["id"] for a in _alerts(records)] == []  # the last 7 days are healthy again
+
+
+def test_the_all_days_overview_alerts_without_a_baseline():
+    records = [r for i in range(21) for r in factual(i, 9, 1)]
+    soft = next(a for a in _alerts(records, window="all") if a["id"] == "threshold:factual_accuracy")
+    assert soft["summary"].startswith("90.0% (189 of 210) across all 21 days. Healthy from")
+    assert "baseline" not in soft["summary"]
 
 
 def test_a_low_sample_raises_no_threshold_alert_but_says_so():

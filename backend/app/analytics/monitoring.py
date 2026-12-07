@@ -2,7 +2,9 @@
 
 Rules (D-106 to D-109):
 - Two windows anchored to the data, never to the filters: the baseline is the first 14 days, the current window is
-  the last 7 (or 14) days. Changing a filter recomputes the numbers but never moves the windows.
+  the last 7, 14 or 21 days, or a custom range inside the data. The baseline is cut short so it ends before the
+  current window, and the page says so. "All days" is an overview of the whole span with no baseline, so nothing is
+  compared (D-122). Changing a filter recomputes the numbers but never moves the windows.
 - Rates are pooled from counts (pass / (pass + fail)); N/A, unavailable and error are counted, never scored. A zero
   denominator gives no rate. Bands use the same versioned thresholds as pre-production, inclusive at the bound.
 - The time series is a trailing 7-day pooled rate per day. A point with fewer than 20 scored results is marked
@@ -29,7 +31,10 @@ from backend.app.versions import POLICY_VERSION
 
 ENVIRONMENT = "simulated_prod"
 BASELINE_DAYS = 14
-WINDOWS = (7, 14)
+PRESETS = (7, 14, 21)
+WINDOWS = (*(str(d) for d in PRESETS), "all", "custom")
+WINDOW_LABELS = {"7": "Last 7 days", "14": "Last 14 days", "21": "Last 21 days",
+                 "all": "All days (overview, no baseline)", "custom": "Custom range"}
 ROLLING_DAYS = 7
 MIN_SAMPLE = MIN_COHORT_SAMPLE
 MIX_SHIFT = 0.05  # a change in a group's share above 5 points is disclosed
@@ -41,7 +46,9 @@ SEVERITY_ORDER = {"critical": 0, "serious": 1, "warning": 2, "info": 3}
 
 @dataclass(frozen=True)
 class ProdFilters:
-    window_days: int = 7
+    window: str = "7"  # one of WINDOWS
+    range_from: str | None = None  # custom range only, YYYY-MM-DD, inclusive
+    range_to: str | None = None
     agent_version: str | None = None
     scenario_id: str | None = None
     cohort: str | None = None
@@ -69,13 +76,29 @@ class Period:
         return {"from": self.start.isoformat(), "to": self.end.isoformat(), "days": self.days}
 
 
-def periods(date_min: str | None, date_max: str | None, window_days: int) -> tuple[Period | None, Period | None]:
+class WindowError(ValueError):
+    """A custom range that holds no data."""
+
+
+def periods(date_min: str | None, date_max: str | None, window: int | str = 7, range_from: str | None = None,
+            range_to: str | None = None) -> tuple[Period | None, Period | None]:
     """(baseline, current). The baseline is the first 14 days, cut short so it never overlaps the current window;
-    with too little history there is no baseline."""
+    with too little history there is no baseline. "all" is the whole span with no baseline; "custom" is the given
+    range, trimmed to the data."""
     if not date_min or not date_max:
         return None, None
     first, last = date.fromisoformat(date_min), date.fromisoformat(date_max)
-    current = Period(max(first, last - timedelta(days=window_days - 1)), last)
+    window = str(window)
+    if window == "all":
+        return None, Period(first, last)
+    if window == "custom":
+        start = max(first, date.fromisoformat(range_from)) if range_from else first
+        end = min(last, date.fromisoformat(range_to)) if range_to else last
+        if start > end:
+            raise WindowError(f"The chosen range has no data: the data runs from {date_min} to {date_max}.")
+        current = Period(start, end)
+    else:
+        current = Period(max(first, last - timedelta(days=int(window) - 1)), last)
     base_end = min(first + timedelta(days=BASELINE_DAYS - 1), current.start - timedelta(days=1))
     baseline = Period(first, base_end) if base_end >= first else None
     return baseline, current
@@ -223,13 +246,31 @@ def mix_adjusted(segments: list[dict[str, Any]]) -> float | None:
                for s in cohorts if s["baseline"]["denominator"])
 
 
-def comparability(base: dict[str, Any] | None, cur: dict[str, Any] | None) -> dict[str, Any]:
+def window_text(window: str, current: Period) -> str:
+    """How an alert names the current window."""
+    if window == "all":
+        return f"across all {current.days} days"
+    if window == "custom":
+        return f"from {current.start.isoformat()} to {current.end.isoformat()}"
+    return f"in the last {current.days} days"
+
+
+def comparability(base: dict[str, Any] | None, cur: dict[str, Any] | None, window: str = "7") -> dict[str, Any]:
     """Whether baseline and current can be compared like for like, and what changed between them."""
     notes: list[dict[str, str]] = []
     if base is None or cur is None:
-        notes.append({"level": "warn", "text": "There is not enough history for a baseline window, so nothing is "
-                                               "compared."})
+        if window == "all" and cur is not None:
+            notes.append({"level": "info", "text": "All days is an overview of the whole dataset: there is no "
+                                                   "baseline, so nothing is compared. Choose a preset or a custom "
+                                                   "range to compare with the first two weeks."})
+        else:
+            notes.append({"level": "warn", "text": "There is no history before the current window for a baseline, "
+                                                   "so nothing is compared."})
         return {"comparable": False, "notes": notes}
+    if base["days"] < BASELINE_DAYS:
+        notes.append({"level": "info", "text": f"The baseline is shortened to {base['days']} "
+                                               f"day{'' if base['days'] == 1 else 's'} ({base['from']} to "
+                                               f"{base['to']}) so it ends before the current window starts."})
     comparable = True
     for key, name in (("agent_versions", "agent version"), ("rubric_versions", "rubric"),
                       ("evaluator_versions", "evaluator")):
@@ -260,7 +301,8 @@ def comparability(base: dict[str, Any] | None, cur: dict[str, Any] | None) -> di
 
 def _since(points: list[dict[str, Any]], bound: int) -> str | None:
     """The first day of the latest unbroken run of days whose 7-day rate is below `bound` percent and ends on the
-    last day. Low-sample days neither start nor break a run."""
+    last point given (the callers pass the series up to the end of the current window). Low-sample days neither start
+    nor break a run."""
     since = None
     for p in reversed(points):
         r = p["rolling"]
@@ -292,7 +334,7 @@ METRIC_ACTIONS = {
 
 def alerts(records: list[dict[str, Any]], base: dict[str, Any] | None, cur: dict[str, Any] | None,
            current: Period | None, segments_by_metric: dict[str, list[dict[str, Any]]],
-           series_by_metric: dict[str, list[dict[str, Any]]], window_days: int) -> list[dict[str, Any]]:
+           series_by_metric: dict[str, list[dict[str, Any]]], window: str = "7") -> list[dict[str, Any]]:
     if cur is None or current is None:
         return []
     out: list[dict[str, Any]] = []
@@ -327,7 +369,7 @@ def alerts(records: list[dict[str, Any]], base: dict[str, Any] | None, cur: dict
         d = delta_pp(m["rate"], b["rate"]) if b else None
         compare = (f", against {pct(b['rate'])} in the baseline ({fmt_pp(d)})"
                    if b and b["rate"] is not None else "")
-        points = series_by_metric[key]
+        points = [p for p in series_by_metric[key] if p["date"] <= current.end.isoformat()]
         healthy_since, hard_since = _since(points, t.healthy_min), _since(points, t.soft_min)
         when = []
         if healthy_since:
@@ -349,7 +391,7 @@ def alerts(records: list[dict[str, Any]], base: dict[str, Any] | None, cur: dict
             "id": f"threshold:{key}", "severity": "serious" if m["band"] == "hard" else "warning",
             "kind": "threshold", "metric_key": key,
             "title": f"{m['label']}: {'hard' if m['band'] == 'hard' else 'soft'} breach",
-            "summary": f"{pct(m['rate'])} ({m['pass']} of {m['denominator']}) in the last {window_days} days{compare}. "
+            "summary": f"{pct(m['rate'])} ({m['pass']} of {m['denominator']}) {window_text(window, current)}{compare}. "
                        f"Healthy from {t.healthy_min}%; hard breach below {t.soft_min}%.",
             "since": healthy_since, "when": ("; ".join(when) + ".").replace("below", "Below", 1) if when else None,
             "affected": affected,
@@ -404,7 +446,7 @@ def source_label(source: str) -> dict[str, str]:
 
 def dashboard(conn: sqlite3.Connection, f: ProdFilters) -> dict[str, Any]:
     date_min, date_max = _date_range(conn, f.source)
-    baseline, current = periods(date_min, date_max, f.window_days)
+    baseline, current = periods(date_min, date_max, f.window, f.range_from, f.range_to)
     records = _records(conn, f)
     base, cur = window_summary(records, baseline), window_summary(records, current)
     series_by_metric = {key: series(records, key, date_min, date_max) for key in METRIC_KEYS}
@@ -415,18 +457,20 @@ def dashboard(conn: sqlite3.Connection, f: ProdFilters) -> dict[str, Any]:
     base_m = next((m for m in base["metrics"] if m["metric_key"] == selected), None) if base else None
     t = THRESHOLDS[selected]
     opts = options(conn, ENVIRONMENT)
-    found = alerts(records, base, cur, current, segments_by_metric, series_by_metric, f.window_days)
+    found = alerts(records, base, cur, current, segments_by_metric, series_by_metric, f.window)
     return {
-        "filters": {"window_days": f.window_days, "agent_version": f.agent_version, "scenario_id": f.scenario_id,
-                    "cohort": f.cohort, "source": f.source, "metric": selected},
+        "filters": {"window": f.window, "window_days": current.days if current else None,
+                    "date_from": f.range_from, "date_to": f.range_to, "agent_version": f.agent_version,
+                    "scenario_id": f.scenario_id, "cohort": f.cohort, "source": f.source, "metric": selected},
         "options": {"agent_versions": opts["agent_versions"], "scenarios": opts["scenarios"],
-                    "cohorts": list(COHORTS), "sources": opts["sources"], "windows": list(WINDOWS),
+                    "cohorts": list(COHORTS), "sources": opts["sources"],
+                    "windows": [{"value": w, "label": WINDOW_LABELS[w]} for w in WINDOWS],
                     "metrics": [{"metric_key": k, "label": LABELS[k]} for k in METRIC_KEYS]},
         "source_label": source_label(f.source),
         "data_range": {"from": date_min, "to": date_max},
         "baseline": base,
         "current": cur,
-        "comparability": comparability(base, cur),
+        "comparability": comparability(base, cur, f.window),
         "thresholds": {"version": THRESHOLD_VERSION, "min_sample": MIN_SAMPLE, "rolling_days": ROLLING_DAYS},
         "metric": {
             "metric_key": selected, "label": LABELS[selected], "definition": METRIC_DEFINITIONS[selected],
@@ -448,7 +492,7 @@ def drill(conn: sqlite3.Connection, f: ProdFilters, metric: str | None, critical
           period: str) -> dict[str, Any]:
     """Every failed result behind an alert or a chart number, within the chosen window."""
     date_min, date_max = _date_range(conn, f.source)
-    baseline, current = periods(date_min, date_max, f.window_days)
+    baseline, current = periods(date_min, date_max, f.window, f.range_from, f.range_to)
     p = current if period == "current" else baseline
     if p is None:
         return {"period": None, "count": 0, "failures": []}

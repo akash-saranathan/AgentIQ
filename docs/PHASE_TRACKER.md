@@ -4,7 +4,7 @@ A one-page checklist of every phase: each sub-task from the build prompt, ticked
 Detailed evidence (commands, test counts, conversation IDs) is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Design choices are in [DECISIONS.md](DECISIONS.md). Requirements come from [AGENT_EVALUATION_BUILD_PROMPT.md](../AGENT_EVALUATION_BUILD_PROMPT.md).
 
 **Last updated:** 2026-12-07
-**Branch:** `bug-003-tab-memory` (on top of `main` `7623dd1`, which includes PR #4; pull request into `main`)
+**Branch:** `monitoring-custom-window` (on top of `bug-003-tab-memory`, PR #5, which is on top of `main` `7623dd1`; pull request into `main`)
 **Live model:** `gemini-3.5-flash-lite` (free tier: a daily quota and a per-minute limit, see D-071; verified live on 2026-12-06)
 
 Legend: ✅ Done · 🟡 Done with open items · 🔄 In progress · ⬜ Not started · ⛔ Blocked
@@ -25,12 +25,12 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 8 | Agent 2: Test Agent Studio | 4 | ✅ Done | 32 / 32 | 1, 3 | Runtime check |
 | 9 | Live agent-to-agent testing and batch | 5 | 🟡 Owner: quota check | 40 / 41 | 3, 5, 8 | Yes |
 | 10 | Pre-production readiness dashboard | 6 | ✅ Done | 38 / 38 | 5, 7 | No |
-| 11 | Simulated production monitoring | 7 | ✅ Done | 31 / 31 | 5, 7 | No |
+| 11 | Simulated production monitoring | 7 | ✅ Done | 32 / 32 | 5, 7 | No |
 | 12 | End-to-end integration and polish | All | ✅ Done | 46 / 46 | 1–11 | Optional |
 | 13 | Testing, security and performance | — | ✅ Done | 36 / 36 | 12 | Opt-in |
 | 14 | Final delivery and documentation | — | ✅ Done | 24 / 24 | 13 | No |
 
-**Progress:** all 15 phases (0–14) built. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 489 of 495 sub-tasks done (99%). The 6 still open are optional or stretch work and one owner task: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
+**Progress:** all 15 phases (0–14) built. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 490 of 496 sub-tasks done (99%). The 6 still open are optional or stretch work and one owner task: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
 
 **Order:** 9 (chosen by the owner) → 10 → 11 → 12 → 13 → 14, all done. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -47,7 +47,7 @@ This file is the single place to see what is done and what is not. Every piece o
 6. **Evidence goes elsewhere.** Commands, test counts and IDs go in `IMPLEMENTATION_STATUS.md`; decisions go in `DECISIONS.md`. This file only tracks tasks.
 
 ## Current work
-**Now:** BUG-001, BUG-002 and BUG-003 from the owner's manual testing are fixed (2026-12-07); the owner is testing them by hand. Two agent-quality findings from the live checks wait for the owner's decision.
+**Now:** BUG-001, BUG-002 and BUG-003 from the owner's manual testing are fixed (2026-12-07); the owner is testing them by hand. Production Monitoring now offers 7, 14 and 21 days, all days and a custom range. Two agent-quality findings from the live checks wait for the owner's decision.
 **Next:** the owner's decisions below; optional stretch items.
 
 - [ ] Owner's decision: the assistant chose the funding account itself when the customer did not name one (rule 3 says to ask). Consent stayed valid, because the approval showed the account. The automated evaluation passed it; the human review failed tool trajectory, minor (`GOLD-58C9C06F04`). A fix is a stricter prompt or a tool-level check, plus a live recheck
@@ -56,7 +56,8 @@ This file is the single place to see what is done and what is not. Every piece o
 - [ ] Owner: manual testing of the BUG-001, BUG-002 and BUG-003 fixes (restart the backend first; the frontend dev server picks up its changes by itself)
 - [ ] Browser test suite (offline Playwright) after the BUG-002 change: not run yet, because it uses the servers on ports 5173 and 8000
 
-- [ ] Pull request from `bug-003-tab-memory` into `main` (BUG-003): review and merge
+- [ ] Pull request from `bug-003-tab-memory` into `main` (BUG-003, PR #5): review and merge
+- [ ] Pull request from `monitoring-custom-window` into `main` (Production Monitoring window choice): review and merge after PR #5, since it is built on top of it
 
 - [ ] Owner: check the Flash-Lite daily quota in AI Studio (the owner chose to go ahead 2026-12-06; about 17 calls in under 2 minutes hit a per-minute rate limit, so live scripts now pause 20 s between messages)
 
@@ -66,6 +67,11 @@ This file is the single place to see what is done and what is not. Every piece o
 Finished tasks, newest first.
 
 **2026-12-07**
+- [x] Production Monitoring current window (owner's request): only the last 7 or 14 days could be chosen (D-122)
+  - [x] Presets: last 7, 14 and 21 days, and "All days" (an overview with no baseline comparison)
+  - [x] Custom range: any from and to dates inside the data; the baseline is shortened so it never overlaps, and the page says so
+  - [x] Failure lists and alerts follow the chosen window; the address keeps the choice
+  - [x] Tests; browser check on a copy of the demo database (no model calls); pull request
 - [x] BUG-003 (owner's manual testing): leaving Live Testing during a run and coming back through the sidebar showed "No run selected", so the run looked stopped; it had finished on the server (`RUN-BB4BA88ADB`, PASS). The page lost its `?batch=&run=` selection; Trace & Evaluation and Annotation lost theirs the same way
   - [x] Sidebar links return to where each tab was left in this browser tab; Reset demo data forgets them (D-121)
   - [x] Live Testing opened with nothing selected shows the newest batch that is still running
@@ -711,6 +717,9 @@ Finished tasks, newest first.
 - [x] The chart showed nothing for the judge outage day when the plotted metric is a rule check (browser test); the event lane now marks any day with incomplete evaluations
 - [x] A Phase 1 shell test ("marks the labelled demo source on every screen") asserted nothing; replaced by a real check on both dashboards
 - [x] The placeholder screen is no longer used; removed, and the shell test checks that every tab renders its own page
+
+**Added after delivery (owner's request 2026-12-07)**
+- [x] Current window: last 7, 14 or 21 days, all days (overview, no baseline) or a custom range; the baseline is shortened so it never overlaps (D-122)
 
 **Acceptance gate**
 - [x] User can see what deteriorated, when, how badly, which cohort, and the next action

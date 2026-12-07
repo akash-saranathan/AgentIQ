@@ -547,3 +547,19 @@ Fix (D-121):
 Browser check (new build on port 5174, an offline backend on port 8001 on a copy of the demo database, offline replay, no model calls): started `RUN-D5D6587CD6`, went to Trace & Evaluation and back through the sidebar: the same run, its conversation and its result were shown. A conversation chosen in Trace & Evaluation was still chosen after a visit to Annotation. A new browser tab with nothing running opened Live Testing with no run selected. No console errors or failed requests.
 
 Tests: the sidebar returns to the last address of each tab and accepts only query strings from storage (`App.test.tsx`); Live Testing with nothing selected shows the running batch and resumes its stream after the stored events, and shows nothing when every batch has finished (`LiveTestingPage.test.tsx`). Frontend: typecheck, lint, `npx vitest run` 69 passed, `npm run build`. Backend unchanged (279 passed, 1 skipped).
+
+### Production Monitoring: choosing the current window (owner's request, 2026-12-07)
+Request: the current window offered only the last 7 or 14 days; the owner wanted longer periods, all days and a range of their own.
+
+Change (D-122):
+- `backend/app/analytics/monitoring.py`: `periods()` takes `7`, `14`, `21`, `all` or `custom` with a start and end date. A custom range is trimmed to the data; one with no data raises `WindowError`. The baseline is still the first 14 days, cut to end before the current window. `comparability()` says when the baseline is shortened, and that "All days" has no baseline. Alerts name their window, and the start of a breach is read up to the end of the window, not the end of the data.
+- `backend/app/api/analytics.py`: `window` is now a string and takes `date_from` and `date_to` for a custom range; a missing or malformed date, a start after the end, and a range with no data are refused (422 `FILTER_INVALID`). `?window=7` and `?window=14` links work as before.
+- `frontend/src/pages/ProductionMonitoringPage.tsx`: the window list comes from the API. "Custom range" adds From and To date fields that start from the window on screen, all kept in the address; the heading, tiles and group comparison say "no baseline" in the overview. The "Show the failures" lists use the same window.
+
+Browser check (fresh build on port 5174, an offline backend on port 8001 on a copy of the demo database, no model calls):
+- Last 21 days: Nov 15–Dec 5, 277 conversations, against a 9-day baseline (Nov 6–14), with the note that it is shortened.
+- All days: Nov 6–Dec 5, 385 conversations, "no baseline" on the tiles; factual accuracy 94.0% (361 of 384, soft breach); the P-001 incident and one warning are raised.
+- Custom Nov 24–30: 96 conversations, factual accuracy 87 of 96; "Show the failures" listed 9 failures from that range. A reload kept the range. A start after the end showed "The start date is after the end date." with the dates left as typed.
+- No console errors or failed requests other than that intended 422.
+
+Tests: windows of 21 days, all days and custom ranges, including trimming and a range with no data; the shortened-baseline and no-baseline notes; an alert in a custom range that ends before the data, and an overview alert with no baseline (`test_monitoring.py`); each window over HTTP on the seeded data, the counts reconciled with the stored rows, failures inside the range, dates ignored for a preset, and the refused inputs (`test_monitoring_api.py`); the custom range's controls, address and API call, a refused range, and the overview (`ProductionMonitoringPage.test.tsx`). Results: `python -m pytest`: 284 passed, 1 skipped. Frontend: typecheck, lint, `npx vitest run` 71 passed, `npm run build`.
