@@ -29,9 +29,9 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 12 | End-to-end integration and polish | All | ✅ Done | 46 / 46 | 1–11 | Optional |
 | 13 | Testing, security and performance | — | ✅ Done | 36 / 36 | 12 | Opt-in |
 | 14 | Final delivery and documentation | — | ✅ Done | 24 / 24 | 13 | No |
-| 15 | Evaluation accuracy and UI/UX refinement | All | 🔄 In progress | 39 / 64 | 5–14 | Judge reruns (owner's go-ahead) |
+| 15 | Evaluation accuracy and UI/UX refinement | All | 🔄 In progress | 42 / 64 | 5–14 | Judge reruns (owner's go-ahead) |
 
-**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) in progress: the evaluation engine (eval-2.0) and the Trace & Evaluation screen are done; the other screens are next. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 529 of 560 sub-tasks done (94%). Open: 25 Phase 15 tasks, plus 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
+**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) in progress: the evaluation engine (eval-2.0), Trace & Evaluation and Annotation & Gold are done; Studio, Live Testing and the dashboards are next. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 532 of 560 sub-tasks done (95%). Open: 22 Phase 15 tasks, plus 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
 
 **Order:** 9 (chosen by the owner) → 10 → 11 → 12 → 13 → 14, all done. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -54,7 +54,8 @@ This file is the single place to see what is done and what is not. Every piece o
 - [ ] Phase 15: evaluation accuracy and UI/UX refinement, 64 tasks in nine steps (see "Phase 15" below). Branch `eval-ui-refinement`
   - [x] 15.1–15.4 evaluation engine eval-2.0, judge rubric-2.0, re-evaluation of the illustrative data, dashboard calculations and insights (D-124, D-125)
   - [x] 15.5 shared components (status icons, disclosure, tooltip, method tag) and 15.6 Trace & Evaluation redesign
-  - [ ] 15.6 Annotation & Gold, 15.7–15.9 the other screens, screenshots and delivery summary
+  - [x] 15.6 Annotation & Gold: your review beside the automated result, the reviewer's verdict apart from the review status, the datasets described
+  - [ ] 15.7–15.9 the other screens, screenshots and delivery summary
 
 - [ ] Owner's decision: the assistant chose the funding account itself when the customer did not name one (rule 3 says to ask). Consent stayed valid, because the approval showed the account. The automated evaluation passed it; the human review failed tool trajectory, minor (`GOLD-58C9C06F04`). A fix is a stricter prompt or a tool-level check, plus a live recheck
 - [ ] Owner's decision: in the dispute flow the assistant described the dispute process in general terms ("a temporary credit may be applied") with no tool behind it; the judge passed it. Decide whether the prompt should forbid process claims that no tool supports
@@ -1000,12 +1001,12 @@ Live model calls (judge reruns, re-evaluating datasets) are made only with the o
 - [x] Evidence links jump to the message or tool event they cite
 - [x] A complete trace, successful tool execution and a passing evaluation told apart on screen
 - [x] Bug found in the screenshots: a tool step given the wrong kind of ID read "correctly declined by the bank" beside the failure it caused. Each step with a problem is now marked wrong, with the problem in words
-- [ ] Annotation: approving an annotation kept apart from the agent's performance
-- [ ] Human and automated judgments side by side once the blind review is done:
+- [x] Annotation: approving an annotation kept apart from the agent's performance
+- [x] Human and automated judgments side by side once the blind review is done:
   - disagreements highlighted, with both explanations and the evidence;
   - an agreement summary sentence;
   - neither side assumed to be right.
-- [ ] Development and Holdout datasets described; gold version history and JSONL export kept
+- [x] Development and Holdout datasets described; gold version history and JSONL export kept
 
 **15.7 Test Agent Studio, Live Testing and Banking Agent (brief Part 6, brief Phase 6)**
 - [ ] Studio fields grouped: identity and scenario; objective and known facts; personality and behavior; execution settings. Temperature and seed go under Advanced settings

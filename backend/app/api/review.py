@@ -101,8 +101,13 @@ def case(conversation_id: str, request: Request, reveal: bool = False) -> dict[s
                 "verdict": latest[0]["verdict"],
                 "critical_failure": latest[0]["critical_failure"],
                 "judge_mode": latest[0]["judge_mode"],
+                # Which logic made it, so a comparison with the reviewer never hides an older evaluator (Phase 15).
+                "evaluator_version": latest[0]["evaluator_version"],
+                "rubric_version": latest[0]["rubric_version"],
+                "current_logic": latest[0]["current_logic"],
                 "metrics": [{"metric_key": m["metric_key"], "status": m["status"], "score": m["score"],
-                             "reason": m["reason"]} for m in latest[0]["metrics"]],
+                             "reason": m["reason"], "method": m["method"], "evidence_refs": m["evidence_refs"]}
+                            for m in latest[0]["metrics"]],
             }
         return body
     except (ConversationNotFound, service.ReviewNotFound) as exc:

@@ -639,3 +639,21 @@ Dashboards already count only the latest evaluation of each conversation and not
 - Backend: 316 passed, 1 skipped (the opt-in live test).
 - Screenshots were taken at 1440 px against a copy of the database, using an offline backend (no model calls). The evidence-link click was checked in Chromium: one turn was focused and the event highlighted.
 - Vitest has to be run from an uppercase `C:\` path on this machine. From a lowercase `c:\` every test file fails to load, because two copies of Vitest get loaded.
+
+### 15.6 Annotation & Gold
+
+- **The review's state and the agent's result are kept apart.**
+  - The queue shows "Review: Approved" as a dashed tag, with the note "These are the states of your reviews, not results for the agent."
+  - The form adds a separate line, "Your verdict for the agent: Pass/Fail". Any failed metric fails it, the same rule the gold record uses.
+  - The approve button is now "Approve review as gold". Its note says approving confirms the answer key and does not approve the agent.
+- **Your review beside the automated result.**
+  - After revealing, each metric shows both sides: your result, score and reason; the automated status, method tag, score, reason and a link to its evidence in the trace.
+  - Each metric gets an agreement badge: Agree, Disagree (highlighted) or Cannot compare (no result on one side).
+  - A summary sentence names the disagreements and both verdicts, and says neither side is taken as correct.
+  - An automated result from older logic is flagged. A draft review is compared as a draft, and the text says so.
+  - The review API now returns the evaluator and rubric versions, `current_logic`, each metric's method and its evidence references with the revealed result.
+- **Gold dataset.** Development and Holdout are described: what each is for, which scenario families fall where, and why one conversation is never in both. Version history and JSONL export are unchanged.
+- **Verification.**
+  - Frontend: 77 tests pass, including a new comparison test.
+  - Backend: the review API test checks the new fields.
+  - Screenshot: an approved live-chat review on the scratch copy, compared with an offline eval-2.0 result.

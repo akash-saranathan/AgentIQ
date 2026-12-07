@@ -178,9 +178,22 @@ export function GoldDatasetView() {
         <MetricTile label="Approved records" value={counts.approved} hint={`${counts.versions} versions in total`} />
         <MetricTile label="Human pass" value={counts.pass} />
         <MetricTile label="Human fail" value={counts.fail} hint="Failures are kept as gold" />
-        <MetricTile label="Development" value={counts.development} />
+        <MetricTile label="Development" value={counts.development} hint="Used while improving the evaluator" />
         <MetricTile label="Holdout" value={counts.holdout} hint="Never used to tune the evaluator" />
       </div>
+      <dl className="split-help" aria-label="What the two datasets are for">
+        <dt>Development</dt>
+        <dd>
+          Records used to check and improve the evaluator: when its result differs from the human one, the rules or the
+          judge prompt may change. Card payments, account and transaction questions fall here.
+        </dd>
+        <dt>Holdout</dt>
+        <dd>
+          Records kept aside to measure the evaluator honestly. They are never used to tune it, so agreement on them is
+          a fair test. Disputes and internal transfers fall here; the split follows the scenario family, so one
+          conversation is never in both.
+        </dd>
+      </dl>
 
       <FilterBar label="Gold filters">
         <label className="field">
@@ -238,7 +251,7 @@ export function GoldDatasetView() {
                 { key: "version", header: "Version", render: (r) => `v${r.version}` },
                 { key: "human", header: "Human verdict", render: (r) => <HumanVerdict verdict={r.human_verdict} /> },
                 { key: "auto", header: "Automated verdict", render: (r) => <AutomatedVerdict verdict={r.automated_verdict} /> },
-                { key: "split", header: "Split", render: (r) => r.split },
+                { key: "split", header: "Split", render: (r) => (r.split === "holdout" ? "Holdout" : "Development") },
                 { key: "source", header: "Source", render: (r) => sourceClassName(r.source) },
               ]}
             />

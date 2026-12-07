@@ -146,6 +146,62 @@ describe("Human review page", () => {
     expect(within(relevance).getByRole("radio", { name: "Fail" })).toBeChecked();
   });
 
+  it("after the review, sets it beside the automated result, highlights disagreements and assumes neither is right", async () => {
+    const reviewed = {
+      ...detail,
+      metric_labels: { factual_accuracy: "Factual accuracy", tool_trajectory: "Tool trajectory", relevance: "Relevance",
+        tone_professionalism: "Tone & professionalism" },
+      review: { ...detail.review, status: "submitted", revision: 2, submitted_at: "t", payload: { ...detail.review.payload,
+        ratings: {
+          factual_accuracy: { result: "pass", score: null, reason: null },
+          tool_trajectory: { result: "pass", score: null, reason: null },
+          relevance: { result: "fail", score: 3, reason: "Never asked which account to pay from." },
+        } } },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/review/seed")) return json({ created: [] });
+      if (url.includes("?reveal=true")) {
+        return json({ ...reviewed, automated: { verdict: "FAIL", critical_failure: false, judge_mode: "offline_fixture",
+          evaluator_version: "eval-2.0", rubric_version: "rubric-2.0", current_logic: true, metrics: [
+            { metric_key: "factual_accuracy", status: "pass", score: null, reason: "Every figure matches.", method: "Rules",
+              evidence_refs: [] },
+            { metric_key: "tool_trajectory", status: "fail", score: null, reason: "A card lookup was given an account ID.",
+              method: "Rules", evidence_refs: ["EVT-3"] },
+            { metric_key: "relevance", status: "fail", score: 3, reason: "Partly addressed.", method: "LLM judge",
+              evidence_refs: [] },
+            { metric_key: "tone_professionalism", status: "unavailable", score: null, reason: "No judge.",
+              method: "LLM judge", evidence_refs: [] }] } });
+      }
+      if (url.includes("/api/review/cases/CONV-A")) return json(reviewed);
+      return json(queue);
+    }));
+    renderAt("/annotation?case=CONV-A");
+
+    // The reviewer's verdict on the agent is its own line, apart from the review's status.
+    expect(await screen.findByLabelText("Your verdict for the agent")).toHaveTextContent("Fail");
+    expect(screen.getByText(/It does not approve the agent/)).toBeInTheDocument();
+
+    const auto = screen.getByRole("region", { name: "Automated evaluation" });
+    expect(within(auto).getByText(/your review is submitted, so you can now compare/)).toBeInTheDocument();
+    await userEvent.click(within(auto).getByRole("button", { name: "Show the automated evaluation" }));
+    expect(await within(auto).findByLabelText("Agreement summary")).toHaveTextContent(
+      "You and the automated evaluation agree on 2 of 3 metrics you both rated, and disagree on 1: Tool trajectory. "
+      + "Verdicts: yours FAIL, automated FAIL.");
+    expect(within(auto).getByText(/Neither side is taken as correct/)).toBeInTheDocument();
+    const rows = within(within(auto).getByRole("list", { name: "Your review and the automated evaluation" }))
+      .getAllByRole("listitem");
+    const trajectory = rows.find((r) => r.textContent?.includes("Tool trajectory"))!;
+    expect(trajectory).toHaveClass("comparison--disagree");
+    expect(trajectory).toHaveTextContent("Disagree");
+    expect(within(trajectory).getByRole("link", { name: "Evidence: 1 item in the trace" }))
+      .toHaveAttribute("href", "/trace-evaluation?conversation=CONV-A");
+    const relevance = rows.find((r) => r.textContent?.includes("Relevance"))!;
+    expect(relevance).toHaveTextContent("Never asked which account to pay from.");
+    expect(relevance).toHaveTextContent("Partly addressed.");
+    expect(rows.find((r) => r.textContent?.includes("Tone"))).toHaveTextContent("Cannot compare");
+  });
+
   it("saves a draft and shows the revision that was saved", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -208,14 +264,14 @@ describe("Human review page", () => {
     renderAt("/annotation?case=CONV-A");
 
     expect(await screen.findByText(/Simplified workflow/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Approve as gold" }));
+    await userEvent.click(screen.getByRole("button", { name: "Approve review as gold" }));
 
     expect(await screen.findByRole("link", { name: "View gold record" })).toHaveAttribute(
       "href", "/annotation?view=gold&gold=GOLD-1");
     expect(screen.getByText(/Review status: Approved/)).toBeInTheDocument();
     // The confirmation survives the form reloading with the approved review.
     expect(screen.getByRole("status")).toHaveTextContent("Approved as gold record GOLD-1 (version 1).");
-    expect(screen.queryByRole("button", { name: "Approve as gold" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve review as gold" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reopen to edit" })).toBeInTheDocument();
     const approveCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith("/approve"));
     expect(JSON.parse(String(approveCall?.[1]?.body))).toEqual({ base_revision: 2 });

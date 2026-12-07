@@ -43,7 +43,11 @@ def test_review_flow_over_http(tmp_path):
     assert reveal_some["automated"] is None  # no evaluation has been run for this case yet
     # Once evaluated, each metric comes with its status, the judge's 1-5 score (null for rule checks) and the reason.
     assert {m["metric_key"] for m in revealed["metrics"]} == set(METRIC_KEYS)
-    assert all(set(m) == {"metric_key", "status", "score", "reason"} for m in revealed["metrics"])
+    # Phase 15: with the method and evidence, and the logic that made it, for the side-by-side comparison.
+    assert all(set(m) == {"metric_key", "status", "score", "reason", "method", "evidence_refs"}
+               for m in revealed["metrics"])
+    assert (revealed["evaluator_version"], revealed["rubric_version"], revealed["current_logic"]) == (
+        "eval-2.0", "rubric-2.0", True)
     assert all(m["score"] is None for m in revealed["metrics"] if m["metric_key"] == "factual_accuracy")
 
 
