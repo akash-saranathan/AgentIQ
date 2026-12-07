@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { fetchHealth, type HealthResponse } from "../api/health";
 import { TABS } from "../types/tabs";
 import { DemoReset } from "./DemoReset";
 import { StatusPill, type Tone } from "./shared";
+import { loadTabLocations, saveTabLocations } from "./tabMemory";
 
 export const BRAND_NAME = "Meridian Bank";
 export const PLATFORM_NAME = "AgentIQ Agent Evaluation Platform";
@@ -23,6 +24,14 @@ function describeApi(state: ApiState): { tone: Tone; text: string } {
 /** Persistent header and sidebar around the seven tabs. */
 export function AppShell() {
   const [api, setApi] = useState<ApiState>({ kind: "loading" });
+  // Each sidebar link brings you back to where its tab was left (BUG-003). The shell re-renders on every navigation,
+  // so the links are worked out here from the stored addresses plus the current one; the effect only stores it.
+  const location = useLocation();
+  const currentTab = TABS.find((t) => location.pathname === t.path)?.path;
+  const tabLocations = { ...loadTabLocations(), ...(currentTab ? { [currentTab]: location.search } : {}) };
+  useEffect(() => {
+    if (currentTab) saveTabLocations({ ...loadTabLocations(), [currentTab]: location.search });
+  }, [currentTab, location.search]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,7 +67,7 @@ export function AppShell() {
           <ol className="sidebar__list">
             {TABS.map((tab, index) => (
               <li key={tab.path}>
-                <NavLink to={tab.path} className="sidebar__link">
+                <NavLink to={{ pathname: tab.path, search: tabLocations[tab.path] ?? "" }} className="sidebar__link">
                   <span className="sidebar__index" aria-hidden="true">{index + 1}</span>
                   {tab.label}
                 </NavLink>
