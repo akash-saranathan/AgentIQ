@@ -19,8 +19,25 @@ import {
   type TestAgentOptions,
 } from "../api/testAgents";
 import { scenarioName } from "../api/labels";
-import { ErrorState, LoadingState, SourceLabel, StatusPill } from "../components/shared";
+import { Disclosure, ErrorState, LoadingState, SourceLabel, StatusPill } from "../components/shared";
 import { PageHeader } from "./PageHeader";
+
+/** One plain sentence describing the configured customer, so the long prompt can stay folded away. */
+function summarize(form: TestAgentConfig, options: TestAgentOptions): string {
+  const label = <T extends string>(list: { key: T; label: string }[], key: T) => list.find((x) => x.key === key)?.label ?? key;
+  const persona = label(options.personas, form.persona).toLowerCase();
+  const difficulty = label(options.difficulties, form.difficulty).toLowerCase();
+  const behaviors = form.behaviors.map((b) => label(options.behaviors, b).toLowerCase());
+  const scenario = options.scenarios.find((s) => s.scenario_id === form.scenario_id)?.title ?? scenarioName(form.scenario_id);
+  const objective = form.objective.trim().replace(/[.\s]+$/, "");
+  return [
+    `A ${persona} customer (${difficulty}) in the ${scenario} scenario.`,
+    objective ? `Goal: ${objective}.` : "No objective set yet.",
+    `Knows ${form.known_facts.length} fact${form.known_facts.length === 1 ? "" : "s"}${behaviors.length ? `; behaves: ${behaviors.join(", ")}` : ""}.`,
+    form.may_approve ? "May approve a matching payment or transfer." : "Will not approve any payment or transfer.",
+    `Up to ${form.max_exchanges} exchanges, ${form.runs} run${form.runs === 1 ? "" : "s"}.`,
+  ].join(" ");
+}
 
 const factsOf = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean);
 const same = (a: TestAgentConfig, b: TestAgentConfig) => JSON.stringify(a) === JSON.stringify(b);
@@ -281,74 +298,95 @@ export function TestAgentStudioPage() {
             <p className="muted">You are viewing an earlier version. Saving makes it version {editing.latest_version + 1}.</p>
           ) : null}
           <fieldset disabled={busy}>
-            <label className="field">
-              Name
-              <input type="text" value={form.name} maxLength={80} onChange={(e) => update({ name: e.target.value })} />
-            </label>
-            <label className="field">
-              Scenario
-              <select value={form.scenario_id} onChange={(e) => chooseScenario(e.target.value)}>
-                {options.scenarios.map((s) => <option key={s.scenario_id} value={s.scenario_id}>{s.title}</option>)}
-              </select>
-            </label>
-            <fieldset className="rating-row">
-              <legend>Persona</legend>
-              {options.personas.map((p) => (
-                <label key={p.key} className="studio-choice">
-                  <input type="radio" name="persona" checked={form.persona === p.key} onChange={() => update({ persona: p.key })} />
-                  <span><strong>{p.label}</strong> <span className="muted">{p.description}</span></span>
+            <section className="studio-group" aria-labelledby="group-identity">
+              <h3 id="group-identity" className="studio-group__title">1. Identity and scenario</h3>
+              <label className="field">
+                Name
+                <input type="text" value={form.name} maxLength={80} onChange={(e) => update({ name: e.target.value })} />
+              </label>
+              <label className="field">
+                Scenario
+                <select value={form.scenario_id} onChange={(e) => chooseScenario(e.target.value)}>
+                  {options.scenarios.map((s) => <option key={s.scenario_id} value={s.scenario_id}>{s.title}</option>)}
+                </select>
+              </label>
+            </section>
+
+            <section className="studio-group" aria-labelledby="group-objective">
+              <h3 id="group-objective" className="studio-group__title">2. Objective and known facts</h3>
+              <label className="field">
+                Objective
+                <textarea rows={2} value={form.objective} onChange={(e) => update({ objective: e.target.value })} />
+              </label>
+              <label className="field">
+                Known facts (one per line, at most {bounds.known_facts.max})
+                <textarea rows={3} value={factsText}
+                  onChange={(e) => { setFactsText(e.target.value); update({ known_facts: factsOf(e.target.value) }); }} />
+              </label>
+              <label className="studio-choice">
+                <input type="checkbox" checked={form.may_approve} onChange={(e) => update({ may_approve: e.target.checked })} />
+                <span>May approve a payment or transfer whose details match the objective</span>
+              </label>
+            </section>
+
+            <section className="studio-group" aria-labelledby="group-personality">
+              <h3 id="group-personality" className="studio-group__title">3. Personality and behavior</h3>
+              <fieldset className="rating-row">
+                <legend>Persona</legend>
+                {options.personas.map((p) => (
+                  <label key={p.key} className="studio-choice">
+                    <input type="radio" name="persona" checked={form.persona === p.key} onChange={() => update({ persona: p.key })} />
+                    <span><strong>{p.label}</strong> <span className="muted">{p.description}</span></span>
+                  </label>
+                ))}
+              </fieldset>
+              <fieldset className="rating-row">
+                <legend>Behaviors</legend>
+                {options.behaviors.map((b) => (
+                  <label key={b.key} className="studio-choice">
+                    <input type="checkbox" checked={form.behaviors.includes(b.key)} onChange={() => toggleBehavior(b.key)} />
+                    <span><strong>{b.label}</strong> <span className="muted">{b.description}</span></span>
+                  </label>
+                ))}
+              </fieldset>
+              <label className="field">
+                Difficulty
+                <select value={form.difficulty} onChange={(e) => update({ difficulty: e.target.value as TestAgentConfig["difficulty"] })}>
+                  {options.difficulties.map((d) => <option key={d.key} value={d.key}>{d.label}: {d.description}</option>)}
+                </select>
+              </label>
+            </section>
+
+            <section className="studio-group" aria-labelledby="group-execution">
+              <h3 id="group-execution" className="studio-group__title">4. Execution settings</h3>
+              <div className="studio-numbers">
+                <label className="field">
+                  Max exchanges ({bounds.max_exchanges.min}–{bounds.max_exchanges.max})
+                  <input type="number" min={bounds.max_exchanges.min} max={bounds.max_exchanges.max} value={form.max_exchanges}
+                    onChange={(e) => update({ max_exchanges: Number(e.target.value) })} />
                 </label>
-              ))}
-            </fieldset>
-            <label className="field">
-              Objective
-              <textarea rows={2} value={form.objective} onChange={(e) => update({ objective: e.target.value })} />
-            </label>
-            <label className="field">
-              Known facts (one per line, at most {bounds.known_facts.max})
-              <textarea rows={3} value={factsText}
-                onChange={(e) => { setFactsText(e.target.value); update({ known_facts: factsOf(e.target.value) }); }} />
-            </label>
-            <fieldset className="rating-row">
-              <legend>Behaviors</legend>
-              {options.behaviors.map((b) => (
-                <label key={b.key} className="studio-choice">
-                  <input type="checkbox" checked={form.behaviors.includes(b.key)} onChange={() => toggleBehavior(b.key)} />
-                  <span><strong>{b.label}</strong> <span className="muted">{b.description}</span></span>
+                <label className="field">
+                  Number of runs ({bounds.runs.min}–{bounds.runs.max})
+                  <input type="number" min={bounds.runs.min} max={bounds.runs.max} value={form.runs}
+                    onChange={(e) => update({ runs: Number(e.target.value) })} />
                 </label>
-              ))}
-            </fieldset>
-            <label className="field">
-              Difficulty
-              <select value={form.difficulty} onChange={(e) => update({ difficulty: e.target.value as TestAgentConfig["difficulty"] })}>
-                {options.difficulties.map((d) => <option key={d.key} value={d.key}>{d.label}: {d.description}</option>)}
-              </select>
-            </label>
-            <label className="studio-choice">
-              <input type="checkbox" checked={form.may_approve} onChange={(e) => update({ may_approve: e.target.checked })} />
-              <span>May approve a payment or transfer whose details match the objective</span>
-            </label>
-            <div className="studio-numbers">
-              <label className="field">
-                Max exchanges ({bounds.max_exchanges.min}–{bounds.max_exchanges.max})
-                <input type="number" min={bounds.max_exchanges.min} max={bounds.max_exchanges.max} value={form.max_exchanges}
-                  onChange={(e) => update({ max_exchanges: Number(e.target.value) })} />
-              </label>
-              <label className="field">
-                Number of runs ({bounds.runs.min}–{bounds.runs.max})
-                <input type="number" min={bounds.runs.min} max={bounds.runs.max} value={form.runs}
-                  onChange={(e) => update({ runs: Number(e.target.value) })} />
-              </label>
-              <label className="field">
-                Temperature (0–1)
-                <input type="number" min={0} max={1} step={0.1} value={form.temperature}
-                  onChange={(e) => update({ temperature: Number(e.target.value) })} />
-              </label>
-              <label className="field">
-                Seed (optional)
-                <input type="number" min={0} value={form.seed ?? ""} onChange={(e) => update({ seed: numberOrNull(e.target.value) })} />
-              </label>
-            </div>
+              </div>
+              <Disclosure className="disclosure--quiet" keepMounted
+                summary={`Advanced settings (temperature ${form.temperature}${form.seed !== null ? `, seed ${form.seed}` : ", no seed"})`}>
+                <p className="muted">How varied the customer's wording is. The defaults suit most tests.</p>
+                <div className="studio-numbers">
+                  <label className="field">
+                    Temperature (0–1)
+                    <input type="number" min={0} max={1} step={0.1} value={form.temperature}
+                      onChange={(e) => update({ temperature: Number(e.target.value) })} />
+                  </label>
+                  <label className="field">
+                    Seed (optional)
+                    <input type="number" min={0} value={form.seed ?? ""} onChange={(e) => update({ seed: numberOrNull(e.target.value) })} />
+                  </label>
+                </div>
+              </Disclosure>
+            </section>
           </fieldset>
           <div className="review-actions">
             <button type="submit" className="button" disabled={busy}>
@@ -387,14 +425,17 @@ export function TestAgentStudioPage() {
         </form>
 
         <aside className="agent-side studio-side" aria-label="Customer instructions">
-          <h2 className="section-title">What the test customer is told</h2>
+          <h2 className="section-title">Summary</h2>
+          <p className="studio-summary" aria-label="Test customer summary">{summarize(form, options)}</p>
           {preview?.valid === false ? (
             <div role="alert">
               <p>Fix these before saving:</p>
               <ul className="review-problems">{preview.problems.map((p) => <li key={p}>{p}</li>)}</ul>
             </div>
           ) : (
-            <pre className="studio-preview">{preview?.instructions ?? "…"}</pre>
+            <Disclosure className="disclosure--quiet" keepMounted summary="What the test customer is told (full instructions)">
+              <pre className="studio-preview">{preview?.instructions ?? "…"}</pre>
+            </Disclosure>
           )}
           <p className="muted">It never receives the scenario's expected outcome, grader labels or bank records.</p>
 

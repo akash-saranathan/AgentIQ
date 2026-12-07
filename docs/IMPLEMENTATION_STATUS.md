@@ -657,3 +657,23 @@ Dashboards already count only the latest evaluation of each conversation and not
   - Frontend: 77 tests pass, including a new comparison test.
   - Backend: the review API test checks the new fields.
   - Screenshot: an approved live-chat review on the scratch copy, compared with an offline eval-2.0 result.
+
+### 15.7 Test Agent Studio and Live Testing
+
+- **Test Agent Studio.** The form is in four numbered groups:
+  1. Identity and scenario.
+  2. Objective and known facts, with the approval choice.
+  3. Personality and behavior.
+  4. Execution settings. Temperature and seed sit under "Advanced settings", closed, with their values shown in the heading.
+
+  The side panel opens with a one-sentence summary of the configured customer (persona, difficulty, scenario, goal, facts, behaviors, approval, limits). The full generated instructions are folded under "What the test customer is told". Collapsed fields and text stay in the page (`Disclosure keepMounted`), so the form and its tests work unchanged.
+- **Live Testing.**
+  - Each message is tagged "Agent 1 · Banking assistant" or "Agent 2 · Test customer".
+  - A progress line shows Conversation (with its turn count), Evaluation and Result as done, in progress or not started.
+  - Tool activity reads "Agent 1 used `tool` ✓ completed", with its outcome as a status pill.
+  - The result ends with buttons to the trace and to Annotation.
+  - Live runs, Stop, batch progress, the budget and the offline-replay label are unchanged.
+- **Banking Agent.** No structural change was needed. It picks up the shared status icons.
+- **Verification.**
+  - Frontend: 79 tests pass. Six files' workers once failed to start under load and passed on a rerun.
+  - Studio and Live Testing were screenshotted at 1440 px against the scratch copy.

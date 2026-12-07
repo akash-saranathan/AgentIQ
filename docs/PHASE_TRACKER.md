@@ -29,9 +29,9 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 12 | End-to-end integration and polish | All | ✅ Done | 46 / 46 | 1–11 | Optional |
 | 13 | Testing, security and performance | — | ✅ Done | 36 / 36 | 12 | Opt-in |
 | 14 | Final delivery and documentation | — | ✅ Done | 24 / 24 | 13 | No |
-| 15 | Evaluation accuracy and UI/UX refinement | All | 🔄 In progress | 42 / 64 | 5–14 | Judge reruns (owner's go-ahead) |
+| 15 | Evaluation accuracy and UI/UX refinement | All | 🔄 In progress | 47 / 64 | 5–14 | Judge reruns (owner's go-ahead) |
 
-**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) in progress: the evaluation engine (eval-2.0), Trace & Evaluation and Annotation & Gold are done; Studio, Live Testing and the dashboards are next. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 532 of 560 sub-tasks done (95%). Open: 22 Phase 15 tasks, plus 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
+**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) in progress: the evaluation engine (eval-2.0), Trace & Evaluation, Annotation & Gold, Test Agent Studio and Live Testing are done; the dashboards are next. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 537 of 560 sub-tasks done (96%). Open: 17 Phase 15 tasks, plus 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
 
 **Order:** 9 (chosen by the owner) → 10 → 11 → 12 → 13 → 14, all done. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -55,7 +55,8 @@ This file is the single place to see what is done and what is not. Every piece o
   - [x] 15.1–15.4 evaluation engine eval-2.0, judge rubric-2.0, re-evaluation of the illustrative data, dashboard calculations and insights (D-124, D-125)
   - [x] 15.5 shared components (status icons, disclosure, tooltip, method tag) and 15.6 Trace & Evaluation redesign
   - [x] 15.6 Annotation & Gold: your review beside the automated result, the reviewer's verdict apart from the review status, the datasets described
-  - [ ] 15.7–15.9 the other screens, screenshots and delivery summary
+  - [x] 15.7 Test Agent Studio (four field groups, Advanced settings, a summary, the prompt folded) and Live Testing (Agent 1 and 2, progress steps, tool outcomes)
+  - [ ] 15.8–15.9 the dashboards, screenshots and delivery summary
 
 - [ ] Owner's decision: the assistant chose the funding account itself when the customer did not name one (rule 3 says to ask). Consent stayed valid, because the approval showed the account. The automated evaluation passed it; the human review failed tool trajectory, minor (`GOLD-58C9C06F04`). A fix is a stricter prompt or a tool-level check, plus a live recheck
 - [ ] Owner's decision: in the dispute flow the assistant described the dispute process in general terms ("a temporary credit may be applied") with no tool behind it; the judge passed it. Decide whether the prompt should forbid process claims that no tool supports
@@ -1009,14 +1010,14 @@ Live model calls (judge reruns, re-evaluating datasets) are made only with the o
 - [x] Development and Holdout datasets described; gold version history and JSONL export kept
 
 **15.7 Test Agent Studio, Live Testing and Banking Agent (brief Part 6, brief Phase 6)**
-- [ ] Studio fields grouped: identity and scenario; objective and known facts; personality and behavior; execution settings. Temperature and seed go under Advanced settings
-- [ ] The generated prompt stays available but collapsed; a short summary of the configured synthetic customer
-- [ ] Live Testing:
+- [x] Studio fields grouped: identity and scenario; objective and known facts; personality and behavior; execution settings. Temperature and seed go under Advanced settings
+- [x] The generated prompt stays available but collapsed; a short summary of the configured synthetic customer
+- [x] Live Testing:
   - the agent-to-agent conversation is the centre of the screen;
   - Agent 1 and Agent 2 are labelled and styled consistently;
   - it shows status, progress, tool activity, the outcome and the verdict, with links to the trace and the annotation.
-- [ ] Live runs, cancellation, batch progress and source labels kept; offline replay never shown as live
-- [ ] Banking Agent screen simplified only where needed
+- [x] Live runs, cancellation, batch progress and source labels kept; offline replay never shown as live
+- [x] Banking Agent screen simplified only where needed (no structural change needed; it shares the new status icons)
 
 **15.8 Pre-production and Production Monitoring (brief Parts 7 and 8, brief Phase 7)**
 - [ ] Pre-production:

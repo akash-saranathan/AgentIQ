@@ -167,6 +167,11 @@ describe("Live Testing (Tab 5)", () => {
     expect(within(log).getByText("Test customer")).toBeInTheDocument();
     expect(within(log).getByText("Banking assistant")).toBeInTheDocument();
     expect(within(log).getByText("prepare_payment")).toBeInTheDocument();
+    // Both agents are numbered, and the progress shows the conversation under way.
+    expect(within(log).getByText("Agent 1")).toBeInTheDocument();
+    expect(within(log).getByText("Agent 2")).toBeInTheDocument();
+    const progress = screen.getByRole("list", { name: "Run progress" });
+    expect(within(progress).getByText(/Conversation \(1 turn\)/).closest("li")).toHaveAttribute("aria-current", "step");
     expect(screen.getByText(/Test customer is writing · 1 customer turn/)).toBeInTheDocument();
     expect(screen.getByText(/Offline replay: scripted messages, not a live conversation/)).toBeInTheDocument();
 
@@ -180,6 +185,7 @@ describe("Live Testing (Tab 5)", () => {
     expect(source.closed).toBe(true);
     expect(await screen.findByText(/The test customer claimed: objective met/)).toBeInTheDocument();
     expect(screen.getByText("PASS")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Run progress" })).getAllByText(/\(done\)/)).toHaveLength(3);
     expect(screen.getByRole("link", { name: "Open trace and evaluation" })).toHaveAttribute("href", "/trace-evaluation?conversation=CONV-9");
     expect(screen.getByRole("link", { name: "Review in Annotation" })).toHaveAttribute("href", "/annotation?case=CONV-9");
   });

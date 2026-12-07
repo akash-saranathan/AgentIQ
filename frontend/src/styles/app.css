@@ -565,3 +565,24 @@ body { margin: 0; }
   background: var(--white); border: 1px solid var(--neutral-300); border-radius: 8px; padding: 10px 12px; max-width: 110ch; }
 .split-help dt { font-weight: 700; color: var(--navy-700); }
 .split-help dd { margin: 0; color: var(--neutral-700); }
+
+/* ---- Phase 15: Test Agent Studio groups ------------------------------------------------------------------------- */
+.studio-group { border-top: 1px solid var(--neutral-300); padding-top: 10px; margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.studio-group:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+.studio-group__title { margin: 0 0 4px; font-size: 0.9rem; color: var(--navy-700); }
+.studio-summary { margin: 0; padding: 10px 12px; border: 1px solid var(--neutral-300); border-radius: 8px; background: var(--neutral-100);
+  font-size: 0.9rem; }
+
+/* ---- Phase 15: Live Testing ------------------------------------------------------------------------------------- */
+.chat-bubble__actor { display: flex; gap: 6px; align-items: center; }
+.agent-tag { font-size: 0.7rem; font-weight: 700; border-radius: 4px; padding: 0 5px; border: 1px solid currentColor; }
+.agent-tag--agent1 { color: var(--navy-700); }
+.agent-tag--agent2 { color: var(--blue-600); }
+.run-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 10px; padding: 0; font-size: 0.88rem; }
+.run-step { display: inline-flex; align-items: center; gap: 6px; color: var(--neutral-700); }
+.run-step__mark { width: 18px; text-align: center; }
+.run-step--done { color: var(--ok); }
+.run-step--current { color: var(--navy-900); font-weight: 700; }
+.live-run__tool { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.live-run__links { display: flex; flex-wrap: wrap; gap: 8px; }
+.live-run__links .button { text-decoration: none; }

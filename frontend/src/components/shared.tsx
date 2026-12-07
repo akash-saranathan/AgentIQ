@@ -76,11 +76,18 @@ export function Timeline({ items, label }: { items: TimelineItem[]; label: strin
   );
 }
 
-export function ChatBubble({ actor, children }: { actor: "customer" | "agent1" | "agent2"; children: ReactNode }) {
+/** `numbered` adds "Agent 1" or "Agent 2" beside the name, for screens where the two agents talk to each other. */
+export function ChatBubble({ actor, children, numbered = false }: {
+  actor: "customer" | "agent1" | "agent2"; children: ReactNode; numbered?: boolean;
+}) {
   const names = { customer: "Customer", agent1: "Banking assistant", agent2: "Test customer" };
+  const number = { customer: null, agent1: "Agent 1", agent2: "Agent 2" }[actor];
   return (
     <div className={`chat-bubble chat-bubble--${actor}`}>
-      <div className="chat-bubble__actor">{names[actor]}</div>
+      <div className="chat-bubble__actor">
+        {numbered && number ? <span className={`agent-tag agent-tag--${actor}`}>{number}</span> : null}
+        <span>{names[actor]}</span>
+      </div>
       <div>{children}</div>
     </div>
   );
@@ -122,7 +129,7 @@ export function LoadingState({ label = "Loading…" }: { label?: string }) {
  * A section that opens and closes, for technical detail that most readers can skip (Phase 15). Built on
  * <details>, so it works with the keyboard and screen readers without extra code.
  */
-export function Disclosure({ summary, children, open, defaultOpen = false, onToggle, className, id }: {
+export function Disclosure({ summary, children, open, defaultOpen = false, onToggle, className, id, keepMounted = false }: {
   summary: ReactNode;
   children: ReactNode;
   /** Pass to control it from outside; leave out to let it keep its own state. */
@@ -131,6 +138,8 @@ export function Disclosure({ summary, children, open, defaultOpen = false, onTog
   onToggle?: (open: boolean) => void;
   className?: string;
   id?: string;
+  /** Keep the content in the page while closed (the browser hides it): for form fields and text that must persist. */
+  keepMounted?: boolean;
 }) {
   const [own, setOwn] = useState(defaultOpen);
   const isOpen = open ?? own;
@@ -151,7 +160,7 @@ export function Disclosure({ summary, children, open, defaultOpen = false, onTog
       >
         {summary}
       </summary>
-      {isOpen ? <div className="disclosure__body">{children}</div> : null}
+      {isOpen || keepMounted ? <div className="disclosure__body">{children}</div> : null}
     </details>
   );
 }
