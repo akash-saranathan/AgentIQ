@@ -62,6 +62,8 @@ def test_chat_history_lists_only_banking_agent_chats_and_keeps_earlier_ones(tmp_
     with _client(tmp_path, []) as client:
         first = client.post("/api/conversations", json={"scenario_id": "account_inquiry_balances"}).json()
         second = client.post("/api/conversations", json={"scenario_id": "card_payment_success"}).json()
+        # No scripted model turns: the reply is the technical fallback, but the customer's message is stored.
+        client.post(f"/api/conversations/{first['conversation_id']}/messages", json={"content": "x" * 130})
         conn = connect(tmp_path / "trace-api.db")
         try:
             run = Agent1Service(conn, client.app.state.provider).start_conversation("card_payment_success", "preprod")
@@ -75,6 +77,8 @@ def test_chat_history_lists_only_banking_agent_chats_and_keeps_earlier_ones(tmp_
         assert client.get("/api/conversations", params={"source": "other"}).status_code == 422
     assert [c["id"] for c in chats] == [second["conversation_id"], first["conversation_id"]]
     assert chats[0]["last_message_at"] and chats[0]["message_count"] == 1
+    assert chats[0]["first_customer_message"] is None  # greeting only: never started
+    assert chats[1]["first_customer_message"] == "x" * 120  # the preview is cut to 120 characters
     assert {run["conversation_id"], seeded["conversation_id"]} <= {c["id"] for c in everything}
 
 

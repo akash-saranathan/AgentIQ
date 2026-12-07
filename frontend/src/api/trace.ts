@@ -11,6 +11,8 @@ export interface ConversationListItem {
   message_count: number;
   /** Time of the newest message; null only for a conversation with no messages. */
   last_message_at: string | null;
+  /** The customer's first message (up to 120 characters); null when the customer never wrote anything. */
+  first_customer_message: string | null;
   event_count: number;
 }
 

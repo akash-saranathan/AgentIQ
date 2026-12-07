@@ -183,7 +183,9 @@ describe("Banking Agent page: restoring conversations (BUG-002)", () => {
   const listed = (c: Listable, status = c.status) => ({ id: c.conversation_id, scenario_id: c.scenario_id, status,
     runtime_mode: "live_model", environment: "manual_demo", fixture_label: null, model_id: "test-model",
     created_at: "2026-12-06T10:00:00+00:00", last_message_at: "2026-12-06T10:05:00+00:00",
-    message_count: c.messages.length, event_count: 9 });
+    message_count: c.messages.length, event_count: 9,
+    first_customer_message: (c.messages as { actor: string; content: string }[]).find((m) => m.actor === "customer")?.content ?? null });
+  const empty = { ...started, conversation_id: "CONV-EMPTY" };
 
   function backend(views: Record<string, unknown>, calls: string[]) {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -191,7 +193,7 @@ describe("Banking Agent page: restoring conversations (BUG-002)", () => {
       calls.push(`${init?.method ?? "GET"} ${url}`);
       if (url.includes("/api/scenarios")) return json(scenarios);
       if (url.includes("/api/conversations?source=chat")) {
-        return json({ conversations: [listed(active), listed(ended)] });
+        return json({ conversations: [listed(active), listed(ended), listed(empty)] });
       }
       if (url.endsWith("/api/conversations") && init?.method === "POST") return json(started, 201);
       const id = url.split("/api/conversations/")[1];
@@ -232,8 +234,12 @@ describe("Banking Agent page: restoring conversations (BUG-002)", () => {
     backend({ "CONV-OPEN": active, "CONV-DONE": ended, "CONV-TEST1": started }, calls);
     renderPage();
     const list = await screen.findByRole("list", { name: "Conversation history" });
-    expect(within(list).getAllByRole("button")).toHaveLength(2);
-    expect(within(list).getByText("Active")).toBeInTheDocument();
+    expect(within(list).getAllByRole("button")).toHaveLength(3);
+    // Each entry shows what the customer first asked, so similar chats can be told apart.
+    expect(within(list).getByRole("button", { name: /CONV-OPEN “Pay 500 on my card” Active/ })).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: /CONV-DONE “Old question” Ended/ })).toBeInTheDocument();
+    // A chat with only the greeting was never started; it is not shown as an active conversation.
+    expect(within(list).getByRole("button", { name: /CONV-EMPTY Not started/ })).toBeInTheDocument();
 
     await userEvent.click(within(list).getByText("CONV-DONE"));
     expect(await screen.findByText("Old answer")).toBeInTheDocument();

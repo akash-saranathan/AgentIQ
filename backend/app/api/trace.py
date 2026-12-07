@@ -15,6 +15,7 @@ from backend.app.observability.trace import build_trace_view
 from backend.app.storage.db import connect
 
 router = APIRouter(prefix="/api")
+PREVIEW_CHARS = 120
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:
@@ -33,6 +34,9 @@ def list_conversations(request: Request, limit: int = 50, source: Literal["chat"
             "SELECT c.id, c.scenario_id, c.status, c.runtime_mode, c.environment, c.fixture_label, c.model_id, c.created_at, "
             "(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count, "
             "(SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id = c.id) AS last_message_at, "
+            # The first thing the customer said tells similar chats apart; NULL means the chat was never started.
+            f"(SELECT substr(m.content, 1, {PREVIEW_CHARS}) FROM messages m WHERE m.conversation_id = c.id "
+            "AND m.actor = 'customer' ORDER BY m.seq LIMIT 1) AS first_customer_message, "
             "(SELECT COUNT(*) FROM trace_events t WHERE t.conversation_id = c.id) AS event_count "
             "FROM conversations c "
             # The seeded dashboard dataset is opened from Tab 6 by link, not listed here (D-102).

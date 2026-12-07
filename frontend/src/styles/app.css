@@ -390,3 +390,4 @@ body { margin: 0; }
 .chat-history__title { margin-top: 20px; }
 .chat-history { max-height: 360px; overflow-y: auto; }
 .chat-history .conversation-list__item:disabled { cursor: default; opacity: 0.7; }
+.chat-history__preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }

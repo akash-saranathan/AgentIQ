@@ -4,7 +4,7 @@ A one-page checklist of every phase: each sub-task from the build prompt, ticked
 Detailed evidence (commands, test counts, conversation IDs) is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Design choices are in [DECISIONS.md](DECISIONS.md). Requirements come from [AGENT_EVALUATION_BUILD_PROMPT.md](../AGENT_EVALUATION_BUILD_PROMPT.md).
 
 **Last updated:** 2026-12-07
-**Branch:** `tracker-after-pr3` (local, 5 commits on top of `main` `630e2e1`; not pushed yet)
+**Branch:** `tracker-after-pr3` (6 commits on top of `main` `630e2e1`; pushed with a pull request into `main`, owner's go-ahead 2026-12-07)
 **Live model:** `gemini-3.5-flash-lite` (free tier: a daily quota and a per-minute limit, see D-071; verified live on 2026-12-06)
 
 Legend: ✅ Done · 🟡 Done with open items · 🔄 In progress · ⬜ Not started · ⛔ Blocked
@@ -56,7 +56,7 @@ This file is the single place to see what is done and what is not. Every piece o
 - [ ] Owner: manual testing of the BUG-001 and BUG-002 fixes (restart the backend first; the frontend dev server picks up its changes by itself)
 - [ ] Browser test suite (offline Playwright) after the BUG-002 change: not run yet, because it uses the servers on ports 5173 and 8000
 
-- [ ] Push `tracker-after-pr3` (5 commits: tracker after PR #3, the start-command fix and smoke test, the live checks, the tracker refresh, BUG-001 and BUG-002) and open a pull request into `main`: waiting for the owner's go-ahead
+- [ ] Pull request from `tracker-after-pr3` into `main` (6 commits: tracker after PR #3, the start-command fix and smoke test, the live checks, the tracker refresh, BUG-001 and BUG-002, the history preview): review and merge
 
 - [ ] Owner: check the Flash-Lite daily quota in AI Studio (the owner chose to go ahead 2026-12-06; about 17 calls in under 2 minutes hit a per-minute rate limit, so live scripts now pause 20 s between messages)
 
@@ -66,6 +66,8 @@ This file is the single place to see what is done and what is not. Every piece o
 Finished tasks, newest first.
 
 **2026-12-07**
+- [x] Found in the owner's manual testing of BUG-002: history entries all read "Transaction inquiry" plus an ID, and greeting-only chats looked "Active", so empty chats were mistaken for lost ones. Each entry now shows the customer's first message, and greeting-only chats say "Not started"; tests; checked in a browser on a copy of the demo database
+- [x] Branch `tracker-after-pr3` pushed and a pull request opened into `main` (owner's go-ahead)
 - [x] BUG-001 (owner's manual testing, `CONV-4B418735A0`): after the model asked for two tools at once, the next model call failed as `PROVIDER_UNAVAILABLE`
   - [x] Real error found live: `400 INVALID_ARGUMENT`, "Function call is missing a thought_signature" (only the first call of a parallel step carries one)
   - [x] A step's tool calls go back as one model turn, in order, and their results as one turn (D-119)

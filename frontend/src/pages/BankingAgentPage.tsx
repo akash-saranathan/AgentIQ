@@ -317,8 +317,13 @@ export function BankingAgentPage() {
                   >
                     <span>{scenarioName(c.scenario_id)}</span>
                     <span className="muted conversation-list__id">{c.id}</span>
+                    {c.first_customer_message ? (
+                      <span className="chat-history__preview" title={c.first_customer_message}>“{c.first_customer_message}”</span>
+                    ) : null}
                     <span className="muted">
-                      <StatusPill tone={c.status === "active" ? "ok" : "neutral"}>{c.status === "active" ? "Active" : "Ended"}</StatusPill>
+                      <StatusPill tone={c.status !== "active" ? "neutral" : c.first_customer_message ? "ok" : "neutral"}>
+                        {c.status !== "active" ? "Ended" : c.first_customer_message ? "Active" : "Not started"}
+                      </StatusPill>
                       {` · ${when(c.last_message_at ?? c.created_at)} · ${c.message_count} message${c.message_count === 1 ? "" : "s"}`}
                     </span>
                   </button>
