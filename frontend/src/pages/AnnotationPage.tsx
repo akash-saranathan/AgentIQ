@@ -21,6 +21,7 @@ import { EmptyState, ErrorState, LoadingState, SourceLabel, StatusPill, type Ton
 import { GoldDatasetView } from "./GoldDatasetView";
 import { PageHeader } from "./PageHeader";
 import { provenance } from "../api/labels";
+import type { TraceEvent } from "../api/trace";
 
 const TECHNICAL = ["factual_accuracy", "hallucination_free", "consistency", "tool_trajectory"];
 const SCORED = ["relevance", "tone_professionalism"];
@@ -66,9 +67,39 @@ function Queue({ items, counts, selected }: {
   );
 }
 
+export interface ToolStep { id: string; name: string; plain: boolean; status: string; error: string | null }
+
+const DECISIONS: Record<string, string> = { approve: "approved", reject: "declined", unclear: "unclear reply, asked again",
+  superseded: "earlier request replaced" };
+
+/** One line per tool call (its start and finish joined by parent ID), plus the customer's approval and the P-001
+ * check named in words. The trace keeps every event; this is the reviewer's summary of it. */
+export function toolSteps(events: TraceEvent[]): ToolStep[] {
+  const steps: ToolStep[] = [];
+  const started = new Map<string, ToolStep>();
+  for (const e of events) {
+    if (e.event_type === "tool_started") {
+      const step = { id: e.event_id, name: e.tool_name ?? "tool", plain: false, status: "started, no result recorded", error: null };
+      steps.push(step);
+      started.set(e.event_id, step);
+    } else if (e.event_type === "tool_finished") {
+      const step = e.parent_id ? started.get(e.parent_id) : undefined;
+      if (step) Object.assign(step, { status: e.status, error: e.error_code });
+      else steps.push({ id: e.event_id, name: e.tool_name ?? "tool", plain: false, status: e.status, error: e.error_code });
+    } else if (e.event_type === "consent_decision") {
+      const decision = (e.output as { decision?: string } | null)?.decision ?? "";
+      steps.push({ id: e.event_id, name: "Customer approval", plain: true,
+        status: e.status === "blocked" ? "not accepted" : DECISIONS[decision] ?? e.status, error: e.error_code });
+    } else if (e.event_type === "policy_guard") {
+      steps.push({ id: e.event_id, name: `P-001 consent check before ${e.tool_name ?? "the action"}`, plain: true,
+        status: e.status, error: e.error_code });
+    }
+  }
+  return steps;
+}
+
 function Evidence({ detail }: { detail: CaseDetail }) {
-  const toolSteps = detail.events.filter((e) =>
-    ["tool_started", "tool_finished", "consent_decision", "policy_guard"].includes(e.event_type));
+  const steps = toolSteps(detail.events);
   return (
     <section className="agent-chat" aria-labelledby="transcript-heading">
       <h2 id="transcript-heading" className="section-title">{detail.title}</h2>
@@ -92,12 +123,12 @@ function Evidence({ detail }: { detail: CaseDetail }) {
         ))}
       </ol>
       <h3 className="section-title">Tool steps</h3>
-      {toolSteps.length === 0 ? <p className="muted">No tool steps in this conversation.</p> : (
+      {steps.length === 0 ? <p className="muted">No tool steps in this conversation.</p> : (
         <ul className="review-steps">
-          {toolSteps.map((e) => (
-            <li key={e.event_id}>
-              <code>{e.tool_name ?? e.event_type}</code> · {e.status}
-              {e.error_code ? <span> · {e.error_code}</span> : null}
+          {steps.map((s) => (
+            <li key={s.id}>
+              {s.plain ? s.name : <code>{s.name}</code>} · {s.status}
+              {s.error ? <span> · {s.error}</span> : null}
             </li>
           ))}
         </ul>
@@ -235,15 +266,17 @@ function ReviewForm({ detail, notice, onChanged }: {
                 return (
                   <fieldset key={key} className="rating-row">
                     <legend>{detail.metric_labels[key]}</legend>
-                    {(["pass", "fail", "na"] as ReviewResult[]).map((r) => (
-                      <label key={r} className="rating-option">
-                        <input type="radio" name={`rating-${key}`} checked={rating.result === r}
-                          onChange={() => setRating(key, { result: r })} />
-                        {r === "na" ? "N/A" : r}
-                      </label>
-                    ))}
+                    <span className="rating-choices">
+                      {(["pass", "fail", "na"] as ReviewResult[]).map((r) => (
+                        <label key={r} className={`rating-option rating-option--${r}`}>
+                          <input type="radio" name={`rating-${key}`} checked={rating.result === r}
+                            onChange={() => setRating(key, { result: r })} />
+                          {r === "na" ? "N/A" : r === "pass" ? "Pass" : "Fail"}
+                        </label>
+                      ))}
+                    </span>
                     {SCORED.includes(key) ? (
-                      <label className="rating-option">
+                      <label className="rating-score">
                         Score
                         <input type="number" min={1} max={5} value={rating.score ?? ""}
                           onChange={(e) => setRating(key, { score: e.target.value ? Number(e.target.value) : null })} />
@@ -263,10 +296,10 @@ function ReviewForm({ detail, notice, onChanged }: {
           ),
         )}
 
-        <fieldset className="rating-row">
+        <fieldset className="label-row">
           <legend>Error labels</legend>
           {Object.entries(detail.error_labels).map(([label, text]) => (
-            <label key={label} className="rating-option">
+            <label key={label} className="label-option">
               <input type="checkbox" checked={payload.error_labels.includes(label)} onChange={() => toggleLabel(label)} />
               {text}
             </label>

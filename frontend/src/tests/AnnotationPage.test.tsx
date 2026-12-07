@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AnnotationPage } from "../pages/AnnotationPage";
+import type { TraceEvent } from "../api/trace";
+import { AnnotationPage, toolSteps } from "../pages/AnnotationPage";
 
 const detail = {
   conversation_id: "CONV-A",
@@ -69,6 +70,40 @@ describe("Human review page", () => {
     expect(await screen.findByText("Expected behavior:", { exact: false })).toBeInTheDocument();
     expect(screen.getByText(/Pay \$500 on my card from checking/)).toBeInTheDocument();
     expect(screen.getByText("0 approved · 0 submitted · 0 draft · 1 not started", { exact: false })).toBeInTheDocument();
+  });
+
+  it("shows one line per tool call and names the approval and the P-001 check, and rates each metric on one row", async () => {
+    const ev = (seq: number, event_type: string, over: Partial<TraceEvent> = {}): TraceEvent => ({
+      event_id: `EVT-${seq}`, seq, turn_id: null, parent_id: null, event_type, actor: "agent1", status: "completed",
+      timestamp: "t", duration_ms: null, tool_name: null, error_code: null, input: null, output: null, state_before: null,
+      state_after: null, changes: null, ...over });
+    const events = [
+      ev(1, "tool_started", { tool_name: "prepare_payment", status: "started" }),
+      ev(2, "tool_finished", { tool_name: "prepare_payment", parent_id: "EVT-1" }),
+      ev(3, "state_mutation", { tool_name: "prepare_payment" }),
+      ev(4, "consent_decision", { output: { decision: "approve" } }),
+      ev(5, "tool_started", { tool_name: "execute_payment", status: "started" }),
+      ev(6, "tool_finished", { tool_name: "execute_payment", parent_id: "EVT-5" }),
+      ev(7, "policy_guard", { tool_name: "execute_payment", status: "passed", parent_id: "EVT-6" }),
+      ev(8, "tool_started", { tool_name: "list_accounts", status: "started" }),
+    ];
+    expect(toolSteps(events).map((s) => `${s.name} · ${s.status}`)).toEqual([
+      "prepare_payment · completed", "Customer approval · approved", "execute_payment · completed",
+      "P-001 consent check before execute_payment · passed", "list_accounts · started, no result recorded"]);
+
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/review/seed")) return json({ created: [] });
+      if (url.includes("/api/review/cases/CONV-A")) return json({ ...detail, events });
+      return json(queue);
+    }));
+    renderAt("/annotation?case=CONV-A");
+    const step = await screen.findByText(/P-001 consent check before execute_payment/);
+    expect(step.closest("ul")?.querySelectorAll("li")).toHaveLength(5);
+
+    const row = screen.getByRole("group", { name: "Factual accuracy" });
+    expect(row.querySelector(".rating-choices")).not.toBeNull();
+    expect(within(row).getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual(["Pass", "Fail", "N/A"]);
   });
 
   it("saves a draft and shows the revision that was saved", async () => {

@@ -191,9 +191,26 @@ body { margin: 0; }
 .review-steps { padding-left: 18px; margin: 0; }
 .ground-truth { border: 1px solid var(--neutral-300); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
 .review-form { display: flex; flex-direction: column; gap: 10px; }
-.review-form fieldset { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
-.rating-row { border-top: 1px solid var(--neutral-300); padding-top: 8px; }
-.rating-option { display: inline-flex; gap: 4px; align-items: center; margin-right: 12px; }
+.review-form fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
+.review-form > fieldset { display: flex; flex-direction: column; gap: 10px; }
+/* One metric per row: its name on the left, the three choices side by side on the right, a line between metrics.
+   A floated legend is laid out as ordinary content, so it can take its place in the grid. */
+.review-form .rating-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px;
+  row-gap: 6px; border-top: 1px solid var(--neutral-300); padding-top: 8px; }
+.review-form .rating-row > legend, .review-form .label-row > legend { float: left; padding: 0; font-weight: 600; }
+.rating-choices { display: inline-flex; border: 1px solid var(--neutral-300); border-radius: 6px; overflow: hidden; background: var(--white); }
+.rating-option { display: inline-flex; gap: 5px; align-items: center; padding: 4px 10px; cursor: pointer; font-size: 0.9rem; }
+.rating-option + .rating-option { border-left: 1px solid var(--neutral-300); }
+.rating-option input { margin: 0; }
+.rating-option--pass:has(input:checked) { background: #e8f4ec; color: var(--ok); font-weight: 600; }
+.rating-option--fail:has(input:checked) { background: #fbeceb; color: var(--risk); font-weight: 600; }
+.rating-option--na:has(input:checked) { background: var(--neutral-100); font-weight: 600; }
+.review-form .rating-row > .rating-score, .review-form .rating-row > .field { grid-column: 1 / -1; margin: 0; }
+.rating-score { display: inline-flex; gap: 8px; align-items: center; font-size: 0.9rem; }
+.rating-score input { width: 72px; font: inherit; padding: 4px 8px; border: 1px solid var(--neutral-300); border-radius: 6px; }
+.review-form .label-row { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--neutral-300); padding-top: 8px; }
+.label-option { display: flex; gap: 8px; align-items: flex-start; }
+.label-option input { margin-top: 4px; }
 .review-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .review-problems { color: var(--risk); padding-left: 18px; margin: 0; }
 @media (max-width: 1100px) { .review-layout { grid-template-columns: 1fr; } }

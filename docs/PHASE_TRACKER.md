@@ -53,6 +53,11 @@ This file is the single place to see what is done and what is not. Every piece o
 - [ ] Owner's decision: the assistant chose the funding account itself when the customer did not name one (rule 3 says to ask). Consent stayed valid, because the approval showed the account. The automated evaluation passed it; the human review failed tool trajectory, minor (`GOLD-58C9C06F04`). A fix is a stricter prompt or a tool-level check, plus a live recheck
 - [ ] Owner's decision: in the dispute flow the assistant described the dispute process in general terms ("a temporary credit may be applied") with no tool behind it; the judge passed it. Decide whether the prompt should forbid process claims that no tool supports
 
+- [ ] Annotation review form hard to read (owner's manual testing 2026-12-07, `CONV-BDE190582D`): every pass / fail / N/A choice sat on its own line with no gap between metrics, and the tool steps listed each call twice ("started", "completed") plus a bare "execute_payment · passed"
+  - [x] Each metric on one row with its choices side by side, separated from the next (a broad style rule had removed the row layout and the dividing lines)
+  - [x] One line per tool call with its result; the approval and the P-001 check named in words
+  - [x] Tests; browser check on a copy of the demo database
+  - [ ] Pull request (branch `annotation-form-layout`, committed locally; waiting for the owner's go-ahead)
 - [ ] Owner: manual testing of the BUG-001, BUG-002 and BUG-003 fixes (restart the backend first; the frontend dev server picks up its changes by itself)
 - [ ] Browser test suite (offline Playwright) after the BUG-002 change: not run yet, because it uses the servers on ports 5173 and 8000
 

@@ -548,6 +548,19 @@ Browser check (new build on port 5174, an offline backend on port 8001 on a copy
 
 Tests: the sidebar returns to the last address of each tab and accepts only query strings from storage (`App.test.tsx`); Live Testing with nothing selected shows the running batch and resumes its stream after the stored events, and shows nothing when every batch has finished (`LiveTestingPage.test.tsx`). Frontend: typecheck, lint, `npx vitest run` 69 passed, `npm run build`. Backend unchanged (279 passed, 1 skipped).
 
+### Annotation review form hard to read (owner's manual testing, 2026-12-07)
+Reported with screenshots of `CONV-BDE190582D` (a live test run, automated verdict PASS on all eight metrics): the ratings did not "show up properly" in the technical metrics.
+
+Investigation: nothing had failed. The form showed every pass / fail / N/A choice on its own line with no gap between metrics, so it read as one long list. The cause was a style rule: `.review-form fieldset` (element and class) outranked `.rating-row` (class only), so every metric row lost its dividing line and was laid out as a column. The empty choices were expected: the case was "Not started", and the reviewer rates first, apart from the automated result. The tool steps listed each call twice ("started", "completed"). They also showed the P-001 check only as "execute_payment · passed", which could read as an error.
+
+Fix (`frontend/src/pages/AnnotationPage.tsx`, `frontend/src/styles/app.css`):
+- Each metric is one row: its name on the left, and Pass / Fail / N/A side by side on the right as one control, coloured once chosen. A line separates it from the next metric. Score and the required reason sit under it. Error labels are one per line.
+- Tool steps: one line per tool call, its start and finish joined by the trace's parent ID, with the result. The approval reads "Customer approval · approved" and the guard reads "P-001 consent check before execute_payment · passed". A call with no recorded finish says so. The trace itself is unchanged.
+
+Browser check (fresh build on port 5174, an offline backend on port 8001 on a copy of the demo database, no model calls): `CONV-BDE190582D` shows six tool steps (`list_accounts`, `check_duplicate_payment`, `prepare_payment`, the approval, `execute_payment`, the P-001 check), each metric on one row, and a reason box under a Fail or N/A. The copy held the owner's saved draft (revision 1, Pass on all eight), which the form showed. No console errors or failed requests.
+
+Tests: the tool step summary joins starts and finishes, names the approval and the P-001 check, and flags a call with no result; each metric row holds Pass, Fail and N/A (`AnnotationPage.test.tsx`). Frontend: typecheck, lint, `npx vitest run` 72 passed, `npm run build`. Backend unchanged.
+
 ### Production Monitoring: choosing the current window (owner's request, 2026-12-07)
 Request: the current window offered only the last 7 or 14 days; the owner wanted longer periods, all days and a range of their own.
 
