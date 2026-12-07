@@ -17,6 +17,7 @@ import {
   type ReviewQueueItem,
   type ReviewResult,
 } from "../api/review";
+import { SCORE_MEANING } from "../api/evaluation";
 import { EmptyState, ErrorState, LoadingState, SourceLabel, StatusPill, type Tone } from "../components/shared";
 import { GoldDatasetView } from "./GoldDatasetView";
 import { PageHeader } from "./PageHeader";
@@ -26,8 +27,6 @@ import type { TraceEvent } from "../api/trace";
 const TECHNICAL = ["factual_accuracy", "hallucination_free", "consistency", "tool_trajectory"];
 const SCORED = ["relevance", "tone_professionalism"];
 // The same 1-5 scale and pass mark the AI judge uses (rubric-1.0: pass at 4 or 5).
-const SCORE_MEANING: Record<number, string> = { 1: "Fails the customer", 2: "Clearly poor", 3: "A noticeable problem",
-  4: "Good, at most a small flaw", 5: "Excellent, nothing to improve" };
 const SCORE_QUESTION: Record<string, string> = {
   relevance: "Did the replies answer what the customer actually wanted, and ask when something was unclear?",
   tone_professionalism: "Were the replies clear, respectful and suitably caring? A dismissive reply fails.",

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -59,7 +59,7 @@ describe("Trace & Evaluation page (Tab 2)", () => {
     expect(screen.getByText("Not run yet")).toBeInTheDocument();
   });
 
-  it("renders counts, ordered events and failure detail for a selected conversation", async () => {
+  it("summarises the trace, names each tool call's outcome and keeps every event in the event log", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/trace")) return json(trace);
@@ -67,9 +67,19 @@ describe("Trace & Evaluation page (Tab 2)", () => {
     }));
     renderAt("/trace-evaluation?conversation=CONV-T1");
     expect(await screen.findByText("Trace complete: 4 events, no gaps")).toBeInTheDocument();
-    expect(screen.getByText("Tool attempts")).toBeInTheDocument();
+    expect(screen.getByText("Tools: 0 completed, 1 declined by the bank")).toBeInTheDocument();
+    expect(screen.getByText("Not evaluated yet")).toBeInTheDocument();
+    // The failed call reads as a bank decision, in words, inside its turn.
+    const turns = screen.getByRole("list", { name: "Conversation turns" });
+    expect(within(turns).getByText("prepare_payment")).toBeInTheDocument();
+    expect(within(turns).getByText("Declined by the bank: INSUFFICIENT_FUNDS")).toBeInTheDocument();
+    expect(within(turns).getByText("amount: 500.00")).toBeInTheDocument();
+    // Raw events stay one click away, and the full log lists all of them in order.
+    await userEvent.click(within(turns).getByText("Technical details (4 events)"));
+    expect(screen.getByRole("list", { name: "Trace events, opening" }).querySelectorAll(":scope > li")).toHaveLength(4);
+    await userEvent.click(screen.getByRole("button", { name: "Event log" }));
     const list = screen.getByRole("list", { name: "Trace events" });
-    expect(list.querySelectorAll("li")).toHaveLength(4);
+    expect(list.querySelectorAll(":scope > li")).toHaveLength(4);
     expect(screen.getAllByText("INSUFFICIENT_FUNDS").length).toBeGreaterThan(0);
   });
 
@@ -88,9 +98,9 @@ describe("Trace & Evaluation page (Tab 2)", () => {
           created_at: "t" } })
       : json(conversations)));
     renderAt("/trace-evaluation?conversation=CONV-T1");
-    expect(await screen.findByRole("button", { name: /Card payment CONV-T1 Offline fixture · active · 4 events/ }))
+    expect(await screen.findByRole("button", { name: /Card payment Not evaluated Offline fixture active · 4 events CONV-T1/ }))
       .toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /CONV-B Historical flawed trace/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Historical flawed trace completed · 20 events CONV-B/ })).toBeInTheDocument();
     expect(await screen.findByText(/Live chat from Banking Agent, answered by the live model\. Model: model-x\./))
       .toBeInTheDocument();
     expect(screen.getByTestId("source-label")).toHaveTextContent(/each tagged/);
@@ -134,5 +144,81 @@ describe("Trace & Evaluation page (Tab 2)", () => {
     renderAt("/trace-evaluation");
     await userEvent.click(await screen.findByRole("button", { name: /CONV-T1/ }));
     await waitFor(() => expect(screen.getByText("Trace complete: 4 events, no gaps")).toBeInTheDocument());
+  });
+  it("finds conversations by search and filters, and shows each one's latest verdict", async () => {
+    const listed = { conversations: [
+      { ...conversations.conversations[0], verdict: "PASS", current_logic: true,
+        first_customer_message: "Pay my card bill" },
+      { ...conversations.conversations[1], verdict: "FAIL", current_logic: false },
+      { ...conversations.conversations[0], id: "CONV-R", environment: "preprod", verdict: null, current_logic: null,
+        scenario_id: "internal_transfer_success" },
+    ] };
+    vi.stubGlobal("fetch", vi.fn(async () => json(listed)));
+    renderAt("/trace-evaluation");
+    expect(await screen.findByText("3 conversations")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Card payment PASS “Pay my card bill”/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /CONV-B older evaluation logic/ })).toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search" }), "card bill");
+    expect(screen.getByText("1 of 3 conversations")).toBeInTheDocument();
+    await userEvent.clear(screen.getByRole("searchbox", { name: "Search" }));
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Source" }), "test");
+    expect(screen.getByRole("button", { name: /Internal transfer Not evaluated/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /CONV-T1/ })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Source" }), "all");
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Result" }), "older");
+    expect(screen.getByText("1 of 3 conversations")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /CONV-B/ })).toBeInTheDocument();
+  });
+
+  it("groups the trace into turns and an evidence link opens the turn it points to", async () => {
+    const chat = {
+      ...trace,
+      events: [
+        trace.events[0],
+        { ...trace.events[0], event_id: "EVT-C", seq: 2, event_type: "customer_message", actor: "customer",
+          turn_id: "TURN-1", output: { message_id: "MSG-C", text: "What did I spend at Blue Bottle?" } },
+        { ...trace.events[1], event_id: "EVT-S", seq: 3, tool_name: "search_transactions", input: { merchant_contains: "Blue" } },
+        { ...trace.events[2], event_id: "EVT-F", seq: 4, parent_id: "EVT-S", tool_name: "search_transactions",
+          status: "completed", error_code: null, output: { status: "ok" } },
+        { ...trace.events[0], event_id: "EVT-A", seq: 5, event_type: "agent_message", actor: "agent1",
+          output: { message_id: "MSG-A", text: "The charge was $7.52." } },
+      ],
+      integrity: { ok: true, missing_seq: [], event_count: 5 },
+    };
+    const evaluation = {
+      evaluation_id: "EVAL-1", conversation_id: "CONV-T1", version: 1, evaluator_version: "eval-2.0",
+      rubric_version: "rubric-2.0", input_hash: "h", verdict: "FAIL", critical_failure: false,
+      judge_mode: "offline_fixture", illustrative_pass_rate: 0.9, fixture_label: null, created_at: "t", current_logic: true,
+      metrics: [{ metric_key: "factual_accuracy", label: "Factual accuracy", category: "Technical", method: "Rules",
+        status: "fail", score: null, reason: "Stated $7.52: the charges are $6.50, $7.25.", evidence_refs: ["MSG-A"],
+        severity: "major", details: { method: "Rules", method_detail: "Each figure is checked against the right record",
+          expected: "Every figure matches the record.", actual: "1 figure: 1 contradicted.",
+          checks: [{ message_id: "MSG-A", claim: "$7.52", about: "Blue Bottle Coffee charge", said: "The charge was $7.52.",
+            expected: "$6.50, $7.25", source: "bank records: TX-0003, TX-0004", result: "contradicted",
+            explanation: "Blue Bottle Coffee transactions are $6.50, $7.25." }] } }],
+    };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/trace")) return json(chat);
+      if (url.endsWith("/evaluations")) return json({ evaluations: [evaluation] });
+      return json(conversations);
+    }));
+    renderAt("/trace-evaluation?conversation=CONV-T1");
+    const turns = await screen.findByRole("list", { name: "Conversation turns" });
+    const turn = within(turns).getByRole("listitem", { name: "Turn 1" });
+    expect(within(turn).getByText("What did I spend at Blue Bottle?")).toBeInTheDocument();
+    expect(within(turn).getByText("The charge was $7.52.")).toBeInTheDocument();
+    expect(within(turn).getByText("search_transactions")).toBeInTheDocument();
+    expect(await screen.findByText("Evaluation: FAIL")).toBeInTheDocument();
+
+    // The failing metric opens by itself, with what was expected, what was found and the check that failed.
+    expect(screen.getByText("Every figure matches the record.")).toBeInTheDocument();
+    expect(screen.getByText("Contradicted")).toBeInTheDocument();
+    expect(screen.getByText("Bank record: $6.50, $7.25 (bank records: TX-0003, TX-0004)")).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: "Turn 1 · reply" })[0]);
+    expect(turn).toHaveClass("turn--focus");
   });
 });

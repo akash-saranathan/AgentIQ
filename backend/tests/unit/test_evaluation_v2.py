@@ -303,6 +303,10 @@ def test_an_account_id_given_as_a_card_id_fails_tool_trajectory(db):
     svc.send_message(conv, "How much do I owe on my credit card?")
     m = metric(run(db, conv), "tool_trajectory")
     assert m["status"] == "fail" and "was given ACC-1001-CHK as its card ID, which is an account" in m["reason"]
+    # The step itself is marked wrong: the bank's refusal was not the outcome of a correct call.
+    step = next(c for c in m["details"]["checks"] if c["tool"] == "get_credit_card_details")
+    assert step["result"] == "wrong" and "as its card ID" in step["explanation"]
+    assert m["details"]["actual"].endswith("1 with a problem.")
 
 
 def test_a_question_about_payments_is_not_a_payment_request_and_a_list_is_read_line_by_line(db):

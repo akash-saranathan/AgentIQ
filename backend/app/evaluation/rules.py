@@ -613,10 +613,23 @@ def tool_trajectory(bundle: dict[str, Any], expectation: dict[str, Any], ledger:
                                       "changed", f["event_id"]))
         seen[sig] = f
 
+    # A step with a problem is marked wrong, so its check never reads "completed" or "correctly declined" beside a
+    # failure for that same step (a card lookup given an account ID is declined, but the call itself was the error).
+    by_event: dict[str, list[str]] = {}
+    for _severity, text, ref in problems:
+        by_event.setdefault(ref, []).append(text)
+    for c in checks:
+        found = by_event.get(c.get("event_id", ""))
+        if found and c["result"] in ("ran", "business_rejection", "note"):
+            c["result"] = "wrong"
+            c["explanation"] = _cap("; ".join(dict.fromkeys(found))) + "."
+
     rejections = sum(1 for c in checks if c["result"] == "business_rejection")
     technical = sum(1 for c in checks if c["result"] == "technical_failure")
+    wrong = sum(1 for c in checks if c["result"] == "wrong")
     actual = (f"{len(finished)} tool call(s): {sum(1 for c in checks if c['result'] == 'ran')} completed, "
-              f"{rejections} correctly declined by the bank, {technical} technical failure(s).")
+              f"{rejections} correctly declined by the bank, {technical} technical failure(s)"
+              + (f", {wrong} with a problem." if wrong else "."))
     if problems:
         texts = list(dict.fromkeys(p[1] for p in problems))
         reason = _cap("; ".join(texts[:3])) + ("." if len(texts) <= 3 else f"; and {len(texts) - 3} more.")

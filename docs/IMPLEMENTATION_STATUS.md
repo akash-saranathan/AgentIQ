@@ -620,3 +620,22 @@ Dashboards already count only the latest evaluation of each conversation and not
 - Every clean seeded conversation still passes; every planted defect is found. Two defects now also fail related metrics (`skipped_check`: trajectory, hallucination and outcome; `duplicate_dispute`: outcome, trajectory and hallucination).
 - Rules run over the 25 real (non-seeded) conversations in a copy of the database, no model calls: 20 pass every rule; `CONV-FA9E821600`, `CONV-625B45CDCC`, `CONV-7FB55944D6` were stopped by model outages (trajectory unavailable, outcome incomplete with the provider error named); `CONV-2C9147DDE2` passed an account ID as a card ID (trajectory fail, outcome incomplete); `CONV-EF38C0827D` ended before the customer approved the payment (outcome incomplete, minor).
 - Tests: backend 315 passed, 1 skipped (live, opt-in). New: `backend/tests/unit/test_evaluation_v2.py` (27 focused checks, including the brief's checking vs savings example), `backend/tests/integration/test_reevaluate.py`, monitoring insights test.
+
+### 15.5–15.6 Shared design and the Trace & Evaluation screen
+
+**Shared design.** Every status pill now carries an icon (✓, !, ✕) besides its word and colour, so status never depends on colour alone. New shared pieces in `frontend/src/components/shared.tsx`: `Disclosure` (detail on demand, opened from outside when needed), `InfoTip` (a short explanation on hover or keyboard focus) and `MethodTag` (Rules, LLM judge or Hybrid).
+
+**Trace & Evaluation** (`TraceEvaluationPage.tsx`, `EvaluationPanel.tsx`, `traceTurns.ts`):
+- The conversation list shows cards: scenario, latest verdict (or "Not evaluated"), the customer's first message, source, status, event count, date, and the ID last. A search box and Source and Result filters ("Older evaluation logic" among them) narrow it. The API now returns each conversation's latest verdict, evaluator and rubric versions and a `current_logic` flag.
+- The header summarises the conversation in separate chips: trace integrity, tool outcomes (completed, declined by the bank, failed), state changes and the evaluation verdict. A complete trace, a successful tool call and a passing evaluation are no longer one green impression.
+- The trace is grouped into turns: the customer's message, the tool calls with arguments and plain-word outcomes, consent decisions, model failures, and the replies (harness confirmation requests marked as such). Each turn's raw events sit under "Technical details"; an "Event log" view keeps the full flat trace.
+- The evaluation shows a verdict card (what the verdict means, counts of passed, failed, not applicable and without-result metrics, versions and judge mode), then Technical and Business groups. Each metric has its status, method tag and reason; "How this was decided" shows expected, found, the method, the rules and judge parts and each check. Failed metrics open by themselves.
+- Evidence links name the turn and step ("Turn 1 · reply", "Turn 2 · step #23"); a click scrolls to that turn, highlights the message or event and opens the technical details when the evidence is an event.
+- A result from older logic is badged, explained, and can be evaluated again; earlier results are kept. For a live conversation the button says that this calls the judge model if one is configured.
+- Bug found in the screenshots and fixed: the tool-trajectory check for a step given the wrong kind of ID said "the bank correctly declined" beside the failure that step caused. Each step with a problem is now marked "wrong" with the problem in words (`rules.py`; test extended).
+
+**Verification.**
+- Frontend: 76 tests pass. Typecheck and lint are clean.
+- Backend: 316 passed, 1 skipped (the opt-in live test).
+- Screenshots were taken at 1440 px against a copy of the database, using an offline backend (no model calls). The evidence-link click was checked in Chromium: one turn was focused and the event highlighted.
+- Vitest has to be run from an uppercase `C:\` path on this machine. From a lowercase `c:\` every test file fails to load, because two copies of Vitest get loaded.
