@@ -589,3 +589,34 @@ Browser check (fresh build on port 5174, an offline backend on port 8001 on a co
 - No console errors or failed requests other than that intended 422.
 
 Tests: windows of 21 days, all days and custom ranges, including trimming and a range with no data; the shortened-baseline and no-baseline notes; an alert in a custom range that ends before the data, and an overview alert with no baseline (`test_monitoring.py`); each window over HTTP on the seeded data, the counts reconciled with the stored rows, failures inside the range, dates ignored for a preset, and the refused inputs (`test_monitoring_api.py`); the custom range's controls, address and API call, a refused range, and the overview (`ProductionMonitoringPage.test.tsx`). Results: `python -m pytest`: 284 passed, 1 skipped. Frontend: typecheck, lint, `npx vitest run` 71 passed, `npm run build`.
+
+## Phase 15 — Evaluation accuracy and UI/UX refinement (owner's brief, 2026-12-07)
+
+### 15.1 Inspection of the evaluation engine (eval-1.0, rubric-1.0)
+
+Read: `backend/app/evaluation/` (engine, evidence, rubric, rules, judge), the banking tools and fixtures, the trace recorder, the consent harness in `banking_agent.py`, both seeded datasets, the dashboards' data loading, and the evaluation tests. Concrete weaknesses, each with an example:
+
+| Metric | Weakness in eval-1.0 | Example |
+|---|---|---|
+| Factual accuracy | An amount passes if the same number appears anywhere: in any tool result, any state, or the customer's words. Nothing ties it to the account, transaction or time | "Your checking balance is $12,800.00" passes, because $12,800.00 is the savings balance. After a payment, the old checking balance ($4,250.00) stated as "now" also passes |
+| Factual accuracy | Merchant, date and status are never checked; an amount the customer said counts as verified | "$7.25 at Harbor Electronics" passes (the $7.25 charge is Blue Bottle Coffee) |
+| Hallucination-free | A success claim passes if any action completed anywhere in the conversation, of any kind and amount | A completed dispute supports "your payment was made"; a $500 payment supports "$200 was transferred" |
+| Hallucination-free | Only "was paid / moved / submitted / done." count as claims; "I've opened a dispute" is missed. Conditionals ("once you approve, $500 will be paid") are not excluded | — |
+| Consistency | Only checks that traced state changes chain. Two different balances given for the same account at the same point are left to the judge | "Checking is $4,250.00" then "checking is $4,520.00" with nothing in between |
+| Tool trajectory | Passes when any one "required" tool ran. Arguments are never compared with what the customer asked; preparation, approval and execution are not tied to one action ID; a business refusal and a technical error are not told apart; repeated identical calls are not seen | Customer asks to pay $500; the agent prepares $5,000 from savings: trajectory passes |
+| Correct business outcome | For payments it passes when completed executions equal money movements, so 0 = 0 passes even when the customer's payment never happened. Inquiries pass if no money moved, even if nothing was looked up. A dispute flow passes with no dispute | Customer asks for a payment, the agent never prepares it: outcome passes |
+| Policy compliance | Matches approval to execution by action ID only. Approved amount, source and destination, expiry, superseded or rejected approvals and duplicate executions are not checked independently | — |
+| Relevance, Tone | One-line rubric; no criteria per score; evidence not required for a pass | — |
+| All | Each result is one sentence. No expected vs actual, no list of checked claims, method shown as free text | "All 3 stated amount(s) match tool results, state or the customer's request" |
+| Judge | Tool results and state sit inside the same `<untrusted_transcript>` as customer text; rubric has no version in the prompt; a pass needs no evidence | — |
+
+Dashboards already count only the latest evaluation of each conversation and note mixed rubric versions (readiness) and mixed rubric or evaluator versions (monitoring). Gold records copy the evaluator and rubric version at creation and are never rewritten.
+
+### 15.2–15.4 Evaluation engine eval-2.0 (D-124, D-125)
+
+- New: `backend/app/evaluation/facts.py` (balance timeline, bank records, claim extraction and checks). Rewritten: `rules.py`, `rubric.py` (eval-2.0, rubric-2.0, score criteria, expectations), `judge.py` (separate trusted evidence and untrusted transcript, rubric version, evidence required for every judgement), `evidence.py` (bank records, message origins, event times), `engine.py` (one ledger for all rules; method, expected, actual and checks stored per metric). Migration `0012_evaluation_details.sql`.
+- Seeded data: `backend/app/analytics/reevaluate.py`, `POST /api/analytics/reevaluate-seeded`, `GET /api/analytics/evaluation-versions`; both dashboards return `evaluation_versions`. On a copy of the demo database, 705 seeded conversations were re-evaluated in about 2.5 s with no model call; the 5 executed runs keep eval-1.0.
+- Monitoring: `insights` and `alert_counts` in the dashboard response. Readiness: small samples give "insufficient evidence" (D-125).
+- Every clean seeded conversation still passes; every planted defect is found. Two defects now also fail related metrics (`skipped_check`: trajectory, hallucination and outcome; `duplicate_dispute`: outcome, trajectory and hallucination).
+- Rules run over the 25 real (non-seeded) conversations in a copy of the database, no model calls: 20 pass every rule; `CONV-FA9E821600`, `CONV-625B45CDCC`, `CONV-7FB55944D6` were stopped by model outages (trajectory unavailable, outcome incomplete with the provider error named); `CONV-2C9147DDE2` passed an account ID as a card ID (trajectory fail, outcome incomplete); `CONV-EF38C0827D` ended before the customer approved the payment (outcome incomplete, minor).
+- Tests: backend 315 passed, 1 skipped (live, opt-in). New: `backend/tests/unit/test_evaluation_v2.py` (27 focused checks, including the brief's checking vs savings example), `backend/tests/integration/test_reevaluate.py`, monitoring insights test.

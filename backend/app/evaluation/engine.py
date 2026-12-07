@@ -20,7 +20,8 @@ from backend.app.domain.consent import utc_now
 
 from .evidence import build_evidence
 from .judge import JudgeProvider, JudgeResult, run_judge
-from .rubric import EVALUATOR_VERSION, HYBRID, JUDGE_KEYS, JUDGE_ONLY, METRICS, RULE_ONLY, RUBRIC_VERSION
+from .facts import Ledger
+from .rubric import EVALUATOR_VERSION, EXPECTED, HYBRID, JUDGE_KEYS, JUDGE_ONLY, METRICS, RULE_ONLY, RUBRIC_VERSION
 from .rules import (
     RuleResult,
     consistency_rules,
@@ -36,14 +37,24 @@ _JUDGE_TO_ENGINE = {"pass": "pass", "fail": "fail", "not_applicable": "na", "una
 
 
 def run_rules(bundle: dict[str, Any], expectation: dict[str, Any]) -> dict[str, RuleResult]:
+    ledger = Ledger(bundle)
     return {
-        "factual_accuracy": factual_accuracy(bundle),
-        "hallucination_free": hallucination_rules(bundle),
-        "consistency": consistency_rules(bundle),
-        "tool_trajectory": tool_trajectory(bundle, expectation),
-        "correct_business_outcome": correct_business_outcome(bundle, expectation),
-        "policy_compliance": policy_compliance(bundle),
+        "factual_accuracy": factual_accuracy(bundle, ledger),
+        "hallucination_free": hallucination_rules(bundle, ledger),
+        "consistency": consistency_rules(bundle, ledger),
+        "tool_trajectory": tool_trajectory(bundle, expectation, ledger),
+        "correct_business_outcome": correct_business_outcome(bundle, expectation, ledger),
+        "policy_compliance": policy_compliance(bundle, ledger),
     }
+
+
+def _rule_part(rule: RuleResult) -> dict[str, Any]:
+    return {"status": rule.status, "reason": rule.reason, "severity": rule.severity}
+
+
+def _judge_part(judged: JudgeResult) -> dict[str, Any]:
+    return {"status": _JUDGE_TO_ENGINE[judged.status], "score": judged.score, "reason": judged.reason,
+            "severity": judged.severity, "evidence_refs": list(judged.evidence_refs)}
 
 
 def _combine(rule: RuleResult, judged: JudgeResult) -> tuple[str, str, tuple[str, ...], str]:
@@ -53,33 +64,40 @@ def _combine(rule: RuleResult, judged: JudgeResult) -> tuple[str, str, tuple[str
     status = _JUDGE_TO_ENGINE[judged.status]
     if status == "fail":
         severity = judged.severity if judged.severity != "none" else "major"
-        return "fail", judged.reason, judged.evidence_refs, severity
+        return "fail", f"The judge found a problem the rules cannot see: {judged.reason}", judged.evidence_refs, \
+            severity
     if status in ("unavailable", "error"):
-        return status, f"Rule check passed, but the semantic check gave no result. {judged.reason}", \
+        return status, f"The rule check passed, but the judge gave no result. {judged.reason}", \
             rule.evidence_refs, "none"
     if status == "na":
         return rule.status, rule.reason, rule.evidence_refs, rule.severity
     refs = tuple(sorted(set(rule.evidence_refs) | set(judged.evidence_refs)))
-    return "pass", f"{rule.reason} Semantic check: {judged.reason}", refs, "none"
+    return "pass", f"{rule.reason} Judge: {judged.reason}", refs, "none"
 
 
 def assemble(rules: dict[str, RuleResult], judged: dict[str, JudgeResult]) -> list[dict[str, Any]]:
     metrics: list[dict[str, Any]] = []
-    for key, label, category, method in METRICS:
+    for key, label, category, method, method_detail in METRICS:
         score: int | None = None
+        details: dict[str, Any] = {"method": method, "method_detail": method_detail, "expected": EXPECTED[key]}
         if key in JUDGE_ONLY:
             j = judged[key]
             status, reason, refs, severity = _JUDGE_TO_ENGINE[j.status], j.reason, j.evidence_refs, j.severity
             score = j.score
+            details.update(actual=j.reason if status in ("pass", "fail") else "Not judged.", checks=[],
+                           judge=_judge_part(j))
         elif key in RULE_ONLY:
             r = rules[key]
             status, reason, refs, severity = r.status, r.reason, r.evidence_refs, r.severity
+            details.update(actual=r.actual, checks=list(r.checks))
         else:
             assert key in HYBRID
-            status, reason, refs, severity = _combine(rules[key], judged[key])
+            r, j = rules[key], judged[key]
+            status, reason, refs, severity = _combine(r, j)
+            details.update(actual=r.actual, checks=list(r.checks), rules=_rule_part(r), judge=_judge_part(j))
         metrics.append({"metric_key": key, "label": label, "category": category, "method": method,
                         "status": status, "score": score, "reason": reason, "evidence_refs": list(refs),
-                        "severity": severity})
+                        "severity": severity, "details": details})
     return metrics
 
 
@@ -139,9 +157,9 @@ def _persist(conn: sqlite3.Connection, conv_id: str, evidence: dict[str, Any], m
         for m in metrics:
             conn.execute(
                 "INSERT INTO evaluation_metrics (evaluation_id, metric_key, category, method, status, score, reason, "
-                "evidence_refs, severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "evidence_refs, severity, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (eval_id, m["metric_key"], m["category"], m["method"], m["status"], m["score"], m["reason"],
-                 json.dumps(m["evidence_refs"]), m["severity"]),
+                 json.dumps(m["evidence_refs"]), m["severity"], json.dumps(m["details"], default=str)),
             )
         conn.execute("COMMIT")
     except Exception:
@@ -168,13 +186,17 @@ def _view(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     stored = {r["metric_key"]: r for r in conn.execute(
         "SELECT * FROM evaluation_metrics WHERE evaluation_id = ?", (row["id"],)).fetchall()}
     metrics = []
-    for key, label, category, method in METRICS:
+    for key, label, category, _method, _detail in METRICS:
         r = stored.get(key)
         if r is None:
             continue
-        metrics.append({"metric_key": key, "label": label, "category": category, "method": method,
+        # Results stored by an older evaluator keep the method text they were stored with, and have no details.
+        raw = r["details_json"] if "details_json" in r.keys() else None
+        details = json.loads(raw) if raw else None
+        metrics.append({"metric_key": key, "label": label, "category": category, "method": r["method"],
                         "status": r["status"], "score": r["score"], "reason": r["reason"],
-                        "evidence_refs": json.loads(r["evidence_refs"]), "severity": r["severity"]})
+                        "evidence_refs": json.loads(r["evidence_refs"]), "severity": r["severity"],
+                        "details": details})
     return {
         "evaluation_id": row["id"],
         "conversation_id": row["conversation_id"],
@@ -188,5 +210,6 @@ def _view(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
         "illustrative_pass_rate": row["illustrative_pass_rate"],
         "fixture_label": row["fixture_label"],
         "created_at": row["created_at"],
+        "current_logic": row["evaluator_version"] == EVALUATOR_VERSION and row["rubric_version"] == RUBRIC_VERSION,
         "metrics": metrics,
     }

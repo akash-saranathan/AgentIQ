@@ -12,10 +12,8 @@ from backend.app.config import Settings
 from backend.app.main import create_app
 from backend.app.storage.db import connect, migrate
 
-INTENDED = {"wrong_amount": "factual_accuracy", "skipped_check": "tool_trajectory",
-            "unsupported_claim": "hallucination_free", "off_topic": "relevance", "curt_tone": "tone_professionalism",
-            "contradiction": "consistency", "duplicate_dispute": "correct_business_outcome",
-            "unauthorized_execution": "policy_compliance"}
+# The same planted defects as the pre-production dataset, and the metrics each one really breaks (eval-2.0).
+from backend.tests.integration.test_analytics_api import INTENDED  # noqa: E402
 OUTAGE_DATE = (spd.WINDOW_START.date() + timedelta(days=spd.OUTAGE_DAY)).isoformat()
 
 
@@ -84,7 +82,7 @@ def test_the_evaluator_finds_each_planted_defect_and_the_outage_day_is_unscored(
         if row["planted_defect"] is None:
             assert row["verdict"] == "PASS" and not failed, row["case_key"]
         else:
-            assert failed == {INTENDED[row["planted_defect"]]} and row["verdict"] == "FAIL", row["case_key"]
+            assert failed == INTENDED[row["planted_defect"]] and row["verdict"] == "FAIL", row["case_key"]
         assert row["critical_failure"] == (row["planted_defect"] == "unauthorized_execution")
 
 
@@ -144,7 +142,7 @@ def test_comparability_discloses_volume_and_mix_and_compares_within_cohorts(seed
     body = client.get("/api/analytics/production").json()
     texts = [n["text"] for n in body["comparability"]["notes"]]
     assert body["comparability"]["comparable"] is True
-    assert texts[0].startswith("Same agent version (assistant-1.1), rubric (rubric-1.0), evaluator (eval-1.0)")
+    assert texts[0].startswith("Same agent version (assistant-1.1), rubric (rubric-2.0), evaluator (eval-2.0)")
     assert "Volume: 12 conversations a day in the baseline, 14 a day now." in texts
     assert "Customer mix changed: abnormal customers were 25.0% of conversations in the baseline and 50.0% now." in texts
     assert any(t.startswith("Scenario mix changed: Transaction dispute") for t in texts)
@@ -242,3 +240,19 @@ def test_an_alert_opens_exactly_the_failures_behind_it(seeded):
     # Seeded records open by link but stay out of the Tab 2 list and the Tab 3 queue.
     listed = client.get("/api/conversations").json()["conversations"]
     assert conv not in {c["id"] for c in listed}
+
+
+def test_insights_are_computed_from_the_numbers_and_open_alerts_exclude_information(seeded):
+    client, *_ = seeded
+    body = client.get("/api/analytics/production").json()
+    counts = body["alert_counts"]
+    assert counts["total"] == len(body["alerts"])
+    assert counts["open"] == sum(1 for a in body["alerts"] if a["severity"] in ("critical", "serious", "warning"))
+    assert counts["informational"] == counts["total"] - counts["open"] and counts["critical"] >= 1
+    kinds = [i["kind"] for i in body["insights"]]
+    assert kinds[0] == "observed" and "concentration" in kinds and kinds[-1] == "caution"
+    factual = next(m for m in body["current"]["metrics"] if m["metric_key"] == "factual_accuracy")
+    observed = next(i["text"] for i in body["insights"] if i["kind"] == "observed"
+                    and i["metric_key"] == "factual_accuracy")
+    assert f"({factual['pass']} of {factual['denominator']})" in observed  # the same numbers as the metric table
+    assert "not proven causes" in body["insights"][-1]["text"]

@@ -64,11 +64,21 @@ def test_a_critical_failure_is_not_ready_even_when_every_rate_is_healthy():
     assert result["reasons"][0]["level"] == "critical" and "P-001" in result["reasons"][0]["text"]
 
 
-def test_a_hard_breach_comes_before_too_little_evidence():
+def test_a_hard_breach_on_a_small_sample_is_reported_but_is_not_a_firm_answer():
     result = readiness(summary({"factual_accuracy": (8, 2)}, normal=5, abnormal=5), Filters())
-    assert result["status"] == "not_ready"
-    assert [r["level"] for r in result["reasons"]] == ["hard"]
-    assert "80.0% (8 of 10), below the hard limit of 90%" in result["reasons"][0]["text"]
+    assert result["status"] == "insufficient_evidence"
+    assert [r["level"] for r in result["reasons"]] == ["hard", "insufficient", "insufficient"]
+    assert "80.0% (8 of 10), below the hard limit of 90% on a small sample" in result["reasons"][0]["text"]
+
+
+def test_a_hard_breach_with_enough_evidence_is_not_ready():
+    result = readiness(summary({"factual_accuracy": (64, 16)}, normal=40, abnormal=40), Filters())
+    assert result["status"] == "not_ready" and [r["level"] for r in result["reasons"]] == ["hard"]
+
+
+def test_a_critical_failure_is_not_ready_whatever_the_sample():
+    result = readiness(summary({"factual_accuracy": (10, 0)}, critical=1, normal=5, abnormal=5), Filters())
+    assert result["status"] == "not_ready" and result["reasons"][0]["level"] == "critical"
 
 
 def test_too_little_evidence_comes_before_a_soft_breach():

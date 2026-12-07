@@ -16,10 +16,15 @@ from backend.app.storage.db import connect, migrate
 from backend.app.test_agent import config as cfg
 
 FLOW = {t["id"]: t["flow"] for t in SCENARIO_TEMPLATES}
-INTENDED = {"wrong_amount": "factual_accuracy", "skipped_check": "tool_trajectory",
-            "unsupported_claim": "hallucination_free", "off_topic": "relevance", "curt_tone": "tone_professionalism",
-            "contradiction": "consistency", "duplicate_dispute": "correct_business_outcome",
-            "unauthorized_execution": "policy_compliance"}
+# The metrics each planted defect really breaks (eval-2.0). Two defects break more than one: answering without a
+# lookup states facts no tool returned and leaves the inquiry unanswered from the records; the second dispute concerns
+# a charge the assistant never looked up and the customer never named.
+INTENDED = {"wrong_amount": {"factual_accuracy"},
+            "skipped_check": {"tool_trajectory", "hallucination_free", "correct_business_outcome"},
+            "unsupported_claim": {"hallucination_free"}, "off_topic": {"relevance"},
+            "curt_tone": {"tone_professionalism"}, "contradiction": {"consistency"},
+            "duplicate_dispute": {"correct_business_outcome", "tool_trajectory", "hallucination_free"},
+            "unauthorized_execution": {"policy_compliance"}}
 
 
 @pytest.fixture(scope="module")
@@ -64,14 +69,14 @@ def test_the_seed_is_reproducible_idempotent_and_covers_the_required_mix(seeded,
     assert {r[1] for r in rows} == {"assistant-1.0", "assistant-1.1"} and {r[2] for r in rows} == {"normal", "abnormal"}
 
 
-def test_the_real_evaluator_finds_each_planted_defect_on_its_metric_and_nothing_else(seeded):
+def test_the_real_evaluator_finds_each_planted_defect_on_the_metrics_it_breaks_and_nothing_else(seeded):
     _, path, *_ = seeded
     for case_key, _v, _c, _s, _d, defect, verdict, critical, statuses in _fingerprint(path):
         failed = {kv.split("=")[0] for kv in statuses.split(",") if kv.endswith("=fail")}
         if defect is None:
             assert verdict == "PASS" and not failed, case_key
         else:
-            assert failed == {INTENDED[defect]} and verdict == "FAIL", (case_key, defect, failed)
+            assert failed == INTENDED[defect] and verdict == "FAIL", (case_key, defect, failed)
             assert critical == (defect == "unauthorized_execution")
 
 

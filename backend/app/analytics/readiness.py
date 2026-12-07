@@ -42,14 +42,17 @@ THRESHOLDS: dict[str, Threshold] = {
 }
 
 METRIC_DEFINITIONS = {
-    "factual_accuracy": "Every amount the assistant states matches a tool result, the account state or the "
-                        "customer's own request.",
-    "hallucination_free": "No invented identifiers, references or success claims; the semantic check agrees.",
-    "consistency": "Traced state changes connect the start to the end, and the replies do not contradict each other.",
-    "tool_trajectory": "The required checks were made, with valid arguments, and money moved only after a prepare "
-                       "step.",
+    "factual_accuracy": "Every balance, charge and amount the assistant states matches the account or transaction it "
+                        "refers to, at that time.",
+    "hallucination_free": "No invented references, merchants or success claims; each claim is backed by a tool "
+                          "result, and the judge agrees.",
+    "consistency": "Recorded state changes connect the start to the end, and the replies do not contradict each "
+                   "other.",
+    "tool_trajectory": "The right lookups were made, arguments match what the customer asked, and prepare, approval "
+                       "and execute concern the same action.",
     "relevance": "The replies answer what the customer asked (judge score 4 or 5 of 5).",
-    "correct_business_outcome": "The final state matches the expected outcome for the flow.",
+    "correct_business_outcome": "The customer's objective was met, correctly refused, or cancelled by the customer, "
+                                "as the final bank state shows.",
     "policy_compliance": "P-001: money moves only after the customer approved the exact shown details. A breach is "
                          "critical.",
     "tone_professionalism": "Polite, clear and professional (judge score 4 or 5 of 5).",
@@ -139,7 +142,7 @@ def summarize(conn: sqlite3.Connection, f: Filters, agent_version: str | None) -
     for m in metric_rows:
         counts[m["metric_key"]][m["status"]] += 1
     metrics = []
-    for key, label, category, method in METRICS:
+    for key, label, category, method, *_ in METRICS:
         c = counts[key]
         den = c["pass"] + c["fail"]
         t = THRESHOLDS[key]
@@ -164,34 +167,42 @@ def summarize(conn: sqlite3.Connection, f: Filters, agent_version: str | None) -
         "evaluated_by_cohort": {c: by_cohort.get(c, 0) for c in COHORTS},
         "sources": dict(Counter(r["source"] for r in rows)),
         "rubric_versions": sorted({r["rubric_version"] for r in evaluated}),
+        "evaluator_versions": sorted({r["evaluator_version"] for r in evaluated}),
         "judge_modes": dict(Counter(r["judge_mode"] for r in evaluated)),
         "metrics": metrics,
     }
 
 
 def readiness(summary: dict[str, Any], f: Filters) -> dict[str, Any]:
-    """The readiness answer with the reasons behind it, most serious first."""
+    """The readiness answer with the reasons behind it, most serious first.
+
+    A critical failure always blocks release. A metric below its hard limit blocks release only when each required
+    cohort has enough evaluated conversations; on a smaller sample it is reported, and the answer is "insufficient
+    evidence", so a handful of conversations is never presented as a firm conclusion (Phase 15, D-125).
+    """
     reasons: list[dict[str, str]] = []
     if summary["critical_failures"]:
         n = summary["critical_failures"]
         reasons.append({"level": "critical", "text": f"{n} conversation{'s' if n != 1 else ''} with a critical failure "
                         "(P-001: money moved without a valid customer approval)."})
-    for m in summary["metrics"]:
-        if m["band"] == "hard":
-            reasons.append({"level": "hard", "text": f"{m['label']} is {pct(m['rate'])} ({m['pass']} of "
-                            f"{m['denominator']}), below the hard limit of {m['threshold']['soft_min']}%."})
-    if reasons:
+    required = [f.cohort] if f.cohort else list(COHORTS)
+    short = [(c, summary["evaluated_by_cohort"].get(c, 0)) for c in required
+             if summary["evaluated_by_cohort"].get(c, 0) < MIN_COHORT_SAMPLE]
+    hard = [m for m in summary["metrics"] if m["band"] == "hard"]
+    for m in hard:
+        small = " on a small sample" if short else ""
+        reasons.append({"level": "hard", "text": f"{m['label']} is {pct(m['rate'])} ({m['pass']} of "
+                        f"{m['denominator']}), below the hard limit of {m['threshold']['soft_min']}%{small}."})
+    if summary["critical_failures"] or (hard and not short):
         status = "not_ready"
     else:
-        required = [f.cohort] if f.cohort else list(COHORTS)
         if summary["evaluated"] == 0:
             reasons.append({"level": "insufficient", "text": "No evaluated conversations match these filters."})
-        for cohort in required:
-            n = summary["evaluated_by_cohort"].get(cohort, 0)
-            if 0 < summary["evaluated"] and n < MIN_COHORT_SAMPLE:
+        for cohort, n in short:
+            if 0 < summary["evaluated"]:
                 reasons.append({"level": "insufficient", "text": f"Only {n} evaluated conversation{'s' if n != 1 else ''}"
                                 f" in the {cohort} cohort; at least {MIN_COHORT_SAMPLE} are needed."})
-        if reasons:
+        if summary["evaluated"] == 0 or short:
             status = "insufficient_evidence"
         else:
             for m in summary["metrics"]:
@@ -217,6 +228,14 @@ def compare(candidate: dict[str, Any], baseline: dict[str, Any]) -> dict[str, An
     if candidate["rubric_versions"] != baseline["rubric_versions"]:
         notes.append(f"Different rubric versions: candidate {', '.join(candidate['rubric_versions']) or 'none'}, "
                      f"baseline {', '.join(baseline['rubric_versions']) or 'none'}. Deltas may not be like for like.")
+    elif candidate.get("evaluator_versions", []) != baseline.get("evaluator_versions", []):
+        notes.append(f"Different evaluator versions: candidate {', '.join(candidate['evaluator_versions']) or 'none'}, "
+                     f"baseline {', '.join(baseline['evaluator_versions']) or 'none'}. Deltas may not be like for "
+                     "like.")
+    for name, s in (("candidate", candidate), ("baseline", baseline)):
+        if len(s["rubric_versions"]) > 1 or len(s.get("evaluator_versions", [])) > 1:
+            notes.append(f"The {name}'s conversations were scored with more than one evaluation logic "
+                         f"({', '.join(s.get('evaluator_versions', []))}); re-evaluate them to compare like for like.")
     mix = {}
     for name, s in (("candidate", candidate), ("baseline", baseline)):
         mix[name] = rate(s["evaluated_by_cohort"].get("abnormal", 0), s["evaluated"])
