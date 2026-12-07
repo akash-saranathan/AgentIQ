@@ -53,7 +53,16 @@ export interface FailureItem {
   evidence_refs: string[];
 }
 
+/** How many conversations in the dashboards were scored with the current evaluation logic, and how many not. */
+export interface EvaluationVersions {
+  current: { evaluator_version: string; rubric_version: string };
+  older_seeded: number;
+  older_executed: number;
+  older_versions: string[];
+}
+
 export interface PreprodDashboard {
+  evaluation_versions?: EvaluationVersions;
   filters: {
     candidate_version: string | null;
     baseline_version: string | null;
@@ -221,7 +230,18 @@ export interface Alert {
   drill: { metric: string; critical: boolean } | null;
 }
 
+/** A finding computed by fixed rules from the dashboard's own numbers. */
+export interface Insight {
+  kind: "observed" | "concentration" | "mix" | "within" | "caution";
+  metric_key?: string;
+  text: string;
+}
+
 export interface ProductionDashboard {
+  evaluation_versions?: EvaluationVersions;
+  /** open: critical incidents and threshold breaches that need action; informational: coverage and sample notes. */
+  alert_counts?: { open: number; critical: number; informational: number; total: number };
+  insights?: Insight[];
   /** window: "7" | "14" | "21" | "all" | "custom"; window_days is the length of the current window as shown. */
   filters: { window: string; window_days: number | null; date_from: string | null; date_to: string | null;
     agent_version: string | null; scenario_id: string | null; cohort: string | null; source: string; metric: string };
@@ -252,3 +272,7 @@ export const getProduction = (q: ProductionQuery) =>
 export const getProductionFailures = (q: ProductionQuery & { critical?: string; period?: string }) =>
   request<{ count: number; failures: FailureItem[]; period: { name: string; from: string; to: string; days: number } | null }>(
     `/api/analytics/production/failures${query(q)}`);
+
+/** Re-evaluates the illustrative seeded data with the current logic: offline, no model calls, earlier results kept. */
+export const reevaluateSeeded = () =>
+  request<EvaluationVersions & { reevaluated: number }>("/api/analytics/reevaluate-seeded", "POST");

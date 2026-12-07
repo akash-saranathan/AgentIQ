@@ -677,3 +677,38 @@ Dashboards already count only the latest evaluation of each conversation and not
 - **Verification.**
   - Frontend: 79 tests pass. Six files' workers once failed to start under load and passed on a rerun.
   - Studio and Live Testing were screenshotted at 1440 px against the scratch copy.
+
+### 15.8 Pre-production and Production Monitoring
+
+- **Both dashboards.**
+  - A notice says how many stored conversations were scored with older evaluation logic and that their results count as they were made. It also says the count covers all stored data, not only the filters.
+  - A button re-evaluates the illustrative conversations offline. Earlier results are kept.
+  - Executed test runs keep their older result: evaluating them again calls the judge model, so that is done per conversation in Trace & Evaluation, with the owner's go-ahead.
+  - Long explanations moved into tooltips.
+- **Pre-production.**
+  - The filter is labelled "Baseline (compare with)".
+  - The readiness card says which version is the candidate and which is the baseline, and that readiness depends only on the candidate's own results against the thresholds.
+  - "Demo thresholds for illustration only" is shown, with the details in a tooltip.
+  - A "Needs attention" line above the metric chart names each metric below its healthy level. It also names the metrics that beat the baseline but are still not healthy, for example Hallucination-free (+7.5 pp). An improvement is not shown as readiness.
+  - Those rows are highlighted in the chart.
+  - A "Next steps" panel is built by fixed rules from the numbers on the page: each critical failure, each breached metric with its failure count, missing data, incomplete evaluations and older logic. No cause is guessed.
+- **Production Monitoring.**
+  - **A, health overview.**
+    - Five tiles: the selected metric, the conversation pass rate with its change, open alerts, critical incidents and volume.
+    - The filter bar stays at the top while scrolling, with the current and baseline periods written out.
+  - **B, metric health.** A table lists all eight metrics: current rate with its counts, baseline rate, change in points and status. Each metric has a Plot button.
+  - **C, trend.** The chart is unchanged: it shows the baseline and current periods, both thresholds and low-sample and incomplete markers. It does not join gaps.
+  - **D, alerts.** Alerts are split into "Open: needs action" and information notes. A sentence defines the count and explains alerts that recovered before the window.
+  - **E, breakdown.** The breakdown is unchanged: baseline against current by cohort and scenario, with sample sizes and a "low sample" mark.
+  - **F, insights.** "What the numbers show" lists the rule-based insights, each tagged as one of the following:
+    - Observed change;
+    - Where failures sit;
+    - Customer mix;
+    - Within a cohort;
+    - Caution.
+
+    The caution says drift is possible but not confirmed, and that nothing is rolled back without investigation.
+- **Bug fixed.** Status pills that already carried an icon showed a second one, as in "! ! Soft breach". A CSS rule now suppresses the duplicate.
+- **Verification.**
+  - Frontend: 81 tests pass. TypeScript and ESLint are clean.
+  - Both dashboards were screenshotted at 1440 px against the scratch copy and inspected. The Metric health table's caption repeated its heading on screen, so it is now hidden visually and kept for screen readers.

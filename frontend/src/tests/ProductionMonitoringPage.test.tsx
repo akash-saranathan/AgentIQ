@@ -294,4 +294,45 @@ describe("Production Monitoring (Tab 7)", () => {
     expect(shortDate("2026-12-01")).toBe("Dec 1");
     expect(shortDate("2026-11-06")).toBe("Nov 6");
   });
+  it("shows every metric's health, the rule-based findings, and open alerts apart from information notes", async () => {
+    const data = dashboard({
+      current: window("2026-11-09", "2026-11-15", 7, { per_day: 14, critical_failures: 1, metrics: KEYS.map(([k, l]) =>
+        metric(k, l, k === "factual_accuracy" ? { pass: 86, denominator: 98, rate: 86 / 98, band: "hard" }
+          : { pass: 100, fail: 0, rate: 1, band: "healthy" })) }),
+      baseline: window("2026-11-06", "2026-11-08", 3, { metrics: KEYS.map(([k, l]) =>
+        metric(k, l, { pass: 100, fail: 0, rate: 1, band: "healthy" })) }),
+      alert_counts: { open: 3, critical: 1, informational: 1, total: 4 },
+      insights: [
+        { kind: "observed", metric_key: "factual_accuracy", text: "Factual accuracy fell from 100.0% to 87.8%, −12.2 pp." },
+        { kind: "concentration", metric_key: "factual_accuracy", text: "10 of 12 factual accuracy failures occurred in transaction dispute conversations with abnormal customers." },
+        { kind: "caution", text: "This shows where the change is, not why." },
+      ],
+    });
+    stub((url) => (url.startsWith("/api/analytics/production") ? json(data) : undefined));
+    renderAt();
+
+    const health = await screen.findByRole("table", { name: "Metric health: current window against the baseline" });
+    const rows = within(health).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(KEYS.length); // one row per metric the API returns (all eight in the app)
+    expect(rows[0]).toHaveTextContent("Factual accuracy");
+    expect(rows[0]).toHaveTextContent("87.8% (86 of 98)");
+    expect(rows[0]).toHaveTextContent("−12.2 pp");
+    expect(rows[0]).toHaveTextContent("Hard breach");
+    expect(within(rows[1]).getByRole("button", { name: "Plot Hallucination-free" })).toBeInTheDocument();
+
+    const findings = screen.getByRole("region", { name: /What the numbers show/ });
+    expect(within(findings).getByText("Observed change")).toBeInTheDocument();
+    expect(within(findings).getByText("Where failures sit")).toBeInTheDocument();
+    expect(within(findings).getByText(/This shows where the change is, not why/)).toBeInTheDocument();
+
+    const alerts = screen.getByRole("region", { name: /Alerts and investigation/ });
+    expect(within(alerts).getByText(/3 open alerts need action/)).toHaveTextContent(
+      "1 information note (evaluation coverage or small samples) is listed apart and not counted.");
+    expect(within(within(alerts).getByRole("list", { name: "Open alerts" })).getAllByRole("listitem")
+      .filter((li) => li.classList.contains("alert-item"))).toHaveLength(3);
+    expect(within(within(alerts).getByRole("list", { name: "Information notes" })).getByText("Incomplete evaluation coverage"))
+      .toBeInTheDocument();
+    expect(screen.getByText("Critical incidents").parentElement).toHaveTextContent("1");
+    expect(screen.getByLabelText("Periods in view")).toHaveTextContent("Current Nov 9–Nov 15 · baseline Nov 6–Nov 8 · Factual accuracy");
+  });
 });

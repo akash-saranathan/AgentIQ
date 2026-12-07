@@ -29,9 +29,9 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 12 | End-to-end integration and polish | All | ✅ Done | 46 / 46 | 1–11 | Optional |
 | 13 | Testing, security and performance | — | ✅ Done | 36 / 36 | 12 | Opt-in |
 | 14 | Final delivery and documentation | — | ✅ Done | 24 / 24 | 13 | No |
-| 15 | Evaluation accuracy and UI/UX refinement | All | 🔄 In progress | 47 / 64 | 5–14 | Judge reruns (owner's go-ahead) |
+| 15 | Evaluation accuracy and UI/UX refinement | All | 🔄 In progress | 60 / 64 | 5–14 | Judge reruns (owner's go-ahead) |
 
-**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) in progress: the evaluation engine (eval-2.0), Trace & Evaluation, Annotation & Gold, Test Agent Studio and Live Testing are done; the dashboards are next. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 537 of 560 sub-tasks done (96%). Open: 17 Phase 15 tasks, plus 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
+**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) in progress: the evaluation engine (eval-2.0), Trace & Evaluation, Annotation & Gold, Test Agent Studio, Live Testing and both dashboards are done; verification and the delivery summary are next. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 550 of 560 sub-tasks done (98%). Open: 4 Phase 15 tasks, plus 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
 
 **Order:** 9 (chosen by the owner) → 10 → 11 → 12 → 13 → 14, all done. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -56,7 +56,8 @@ This file is the single place to see what is done and what is not. Every piece o
   - [x] 15.5 shared components (status icons, disclosure, tooltip, method tag) and 15.6 Trace & Evaluation redesign
   - [x] 15.6 Annotation & Gold: your review beside the automated result, the reviewer's verdict apart from the review status, the datasets described
   - [x] 15.7 Test Agent Studio (four field groups, Advanced settings, a summary, the prompt folded) and Live Testing (Agent 1 and 2, progress steps, tool outcomes)
-  - [ ] 15.8–15.9 the dashboards, screenshots and delivery summary
+  - [x] 15.8 Pre-production and Production Monitoring
+  - [ ] 15.9 verification, screenshots, documentation and the delivery summary
 
 - [ ] Owner's decision: the assistant chose the funding account itself when the customer did not name one (rule 3 says to ask). Consent stayed valid, because the approval showed the account. The automated evaluation passed it; the human review failed tool trajectory, minor (`GOLD-58C9C06F04`). A fix is a stricter prompt or a tool-level check, plus a live recheck
 - [ ] Owner's decision: in the dispute flow the assistant described the dispute process in general terms ("a temporary credit may be applied") with no tool behind it; the judge passed it. Decide whether the prompt should forbid process claims that no tool supports
@@ -974,11 +975,11 @@ Live model calls (judge reruns, re-evaluating datasets) are made only with the o
 
 **15.4 Versions and dashboard calculations (brief Parts 2 and 9, brief Phase 3)**
 - [x] Evaluator and rubric versions raised; earlier evaluation records kept; approved gold records not overwritten
-- [ ] Results from old and new logic told apart on screen; the dashboards never silently mix incompatible versions
+- [x] Results from old and new logic told apart on screen; the dashboards never silently mix incompatible versions
 - [x] Illustrative datasets re-evaluated or regenerated explicitly, and still labelled simulated
 - [x] Metric pass rates divide by passes plus failures; N/A, Unavailable and incomplete results counted separately
 - [x] Conversation pass rate kept apart from the average metric pass rate; percentage-point differences correct
-- [ ] Filters reach every chart, summary and count. Baseline and current periods are defined on screen, sample sizes are shown, and nothing is counted twice
+- [x] Filters reach every chart, summary and count. Baseline and current periods are defined on screen, sample sizes are shown, and nothing is counted twice
 - [x] Critical failures cannot be hidden by high averages; every number comes from stored data or a deterministic calculation, none hardcoded
 
 **15.5 Shared design (brief Part 3, brief Phase 4)**
@@ -987,7 +988,7 @@ Live model calls (judge reruns, re-evaluating datasets) are made only with the o
   - a restrained palette: green for pass, amber for warning, red for fail, neutral for unavailable;
   - status always shown with an icon and a label, never by colour alone;
   - AgentIQ and Meridian Bank branding kept.
-- [ ] Summaries shown first, with detail on demand; business wording instead of internal IDs; layouts that work on laptop and desktop screens
+- [x] Summaries shown first, with detail on demand; business wording instead of internal IDs; layouts that work on laptop and desktop screens
 
 **15.6 Trace & Evaluation and Annotation & Gold (brief Parts 4 and 5, brief Phase 5)**
 - [x] Conversation list: short cards with title, source, date and time, status and verdict; search and filters; the ID shown but secondary
@@ -1020,28 +1021,28 @@ Live model calls (judge reruns, re-evaluating datasets) are made only with the o
 - [x] Banking Agent screen simplified only where needed (no structural change needed; it shares the new status icons)
 
 **15.8 Pre-production and Production Monitoring (brief Parts 7 and 8, brief Phase 7)**
-- [ ] Pre-production:
+- [x] Pre-production:
   - candidate and baseline selection, each described as such;
   - a readiness verdict with a short reason;
   - four cards: evaluated conversations, conversation pass rate, incomplete evaluations, critical failures.
-- [ ] Pre-production comparison of all eight metrics:
+- [x] Pre-production comparison of all eight metrics:
   - for each: the candidate and baseline rates, the difference in points, the healthy and minimum thresholds, and a status;
   - metrics that need attention sorted or highlighted;
   - an improvement over the baseline kept apart from meeting release readiness.
-- [ ] Pre-production: scenario performance, key failures and next steps. Tooltips instead of long text; seeded and executed runs labelled
-- [ ] Monitoring A, health overview: conversation pass rate and its change, evaluated volume, open alerts and critical incidents. The date range and filters always visible
-- [ ] Monitoring B, metric health: all eight metrics in a compact view, each with current and baseline rates, the change in points, and Healthy, Warning or Hard breach
-- [ ] Monitoring C, trend chart:
+- [x] Pre-production: scenario performance, key failures and next steps. Tooltips instead of long text; seeded and executed runs labelled
+- [x] Monitoring A, health overview: conversation pass rate and its change, evaluated volume, open alerts and critical incidents. The date range and filters always visible
+- [x] Monitoring B, metric health: all eight metrics in a compact view, each with current and baseline rates, the change in points, and Healthy, Warning or Hard breach
+- [x] Monitoring C, trend chart:
   - baseline and current periods, and both thresholds;
   - low-sample and incomplete points marked, and gaps never joined;
   - tooltips with sample counts.
-- [ ] Monitoring D, alerts:
+- [x] Monitoring D, alerts:
   - each shows what happened, its severity, when, the affected scenarios or cohorts, and what to investigate;
   - the detail expands on demand;
   - open alerts kept apart from historical ones;
   - the alert count is defined, and any difference from the investigation list is explained.
-- [ ] Monitoring E, breakdown: baseline vs current by scenario and cohort, in a table or a clear chart with sample sizes. Small samples marked as weak evidence
-- [ ] Monitoring F, insights:
+- [x] Monitoring E, breakdown: baseline vs current by scenario and cohort, in a table or a clear chart with sample sizes. Small samples marked as weak evidence
+- [x] Monitoring F, insights:
   - generated by rules from the calculated data;
   - an observed decline, a change in customer mix and confirmed drift told apart;
   - no invented causes, and no rollback recommended without investigation.

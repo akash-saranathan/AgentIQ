@@ -421,6 +421,8 @@ body { margin: 0; }
 .status-pill--ok::before { content: "✓"; content: "✓" / ""; }
 .status-pill--warn::before { content: "!"; content: "!" / ""; font-weight: 800; }
 .status-pill--risk::before { content: "✕"; content: "✕" / ""; }
+/* A pill that brings its own, more specific icon (Pre-production and Monitoring: ?, ▼, –, i) keeps only that one. */
+.status-pill:has(> span[aria-hidden="true"])::before { content: none; }
 .status-pill--ok { background: #eef7f1; border-color: #b9dcc6; }
 .status-pill--warn { background: #fff7e6; border-color: #f0d49a; }
 .status-pill--risk { background: #fdf0ef; border-color: #f1c2bd; }
@@ -586,3 +588,35 @@ body { margin: 0; }
 .live-run__tool { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .live-run__links { display: flex; flex-wrap: wrap; gap: 8px; }
 .live-run__links .button { text-decoration: none; }
+
+/* ---- Phase 15: dashboards ----------------------------------------------------------------------------------------- */
+.versions-note { border: 1px solid var(--neutral-300); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; background: var(--white);
+  font-size: 0.9rem; }
+.versions-note p { margin: 0 0 6px; }
+.versions-note p:last-child { margin-bottom: 0; }
+.versions-note--warn { border-color: #f0d49a; background: #fffaf0; }
+.viz-row--attention { background: #fffaf0; }
+.viz-row--attention .viz-row__label { font-weight: 700; }
+.attention { border: 1px solid #f0d49a; background: #fffaf0; border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; font-size: 0.9rem; }
+.attention p { margin: 0 0 4px; }
+.attention p:last-child { margin-bottom: 0; }
+.attention--ok { border-color: #b9dcc6; background: #eef7f1; }
+.readiness__versions { margin: 0 0 6px; font-size: 0.9rem; }
+.next-steps { margin: 0 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.preprod-grid > .panel--wide { grid-column: 1 / -1; }
+.prod-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.prod-section { margin-bottom: 12px; }
+.prod-filters { position: sticky; top: -24px; z-index: 6; background: var(--neutral-100); padding: 8px 0 4px; margin-bottom: 8px;
+  border-bottom: 1px solid var(--neutral-300); }
+.prod-filters .filter-bar { margin-bottom: 4px; }
+.prod-filters__summary { margin: 0; font-size: 0.85rem; color: var(--neutral-700); font-weight: 600; }
+/* The section heading already names the table; its caption stays for screen readers. */
+.metric-health caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.metric-health__selected { font-weight: 700; }
+.metric-health__selected::after { content: " (plotted)"; font-weight: 400; color: var(--neutral-700); }
+.insight-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.92rem; }
+.insight { display: flex; gap: 8px; align-items: baseline; }
+.insight .tag { flex: none; min-width: 9.5em; text-align: center; }
+.insight--caution { color: var(--neutral-700); }
+.alert-count-note { margin: 0 0 8px; font-size: 0.85rem; }
+@media (max-width: 1100px) { .prod-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
