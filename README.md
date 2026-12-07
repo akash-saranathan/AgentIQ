@@ -2,7 +2,7 @@
 
 AgentIQ is a locally runnable platform for testing, evaluating and reviewing AI agents. The worked example is a consumer-banking assistant that uses deterministic bank tools, requires explicit customer approval before any money moves, and records every step for audit.
 
-**Status:** all 15 phases (0–14) are built and all seven screens work offline; the offline browser and backend tests pass. The live model has been used for the core chat, judge and test-run flows, but a few live checks are still open (see [Known limitations](#known-limitations)). The [Phase tracker](docs/PHASE_TRACKER.md) has the task-by-task state, [Implementation status](docs/IMPLEMENTATION_STATUS.md) the evidence and [Decisions](docs/DECISIONS.md) the design choices.
+**Status:** all 15 phases (0–14) are built and verified. All seven screens work offline, the offline browser and backend tests pass, and the live checks passed on 2026-12-06: the opt-in smoke test, the five Tab 1 flows and a live chat through evaluation and review to the gold dataset. Known agent weaknesses found live are listed under [Known limitations](#known-limitations). The [Phase tracker](docs/PHASE_TRACKER.md) has the task-by-task state, [Implementation status](docs/IMPLEMENTATION_STATUS.md) the evidence and [Decisions](docs/DECISIONS.md) the design choices.
 
 ## Contents
 
@@ -23,7 +23,7 @@ AgentIQ is a locally runnable platform for testing, evaluating and reviewing AI 
 
 | Screen | Description |
 |---|---|
-| 1 Banking Agent | Chat with the banking assistant. It answers from deterministic bank tools; a payment or transfer is shown in an approval panel (amount, from, to, expiry) and runs only after the customer says yes. "End conversation" closes it for review. |
+| 1 Banking Agent | Chat with the banking assistant. It answers from deterministic bank tools; a payment or transfer is shown in an approval panel (amount, from, to, expiry) and runs only after the customer says yes. "End conversation" closes it for review. The open conversation survives tab changes and page reloads, and a conversation history reopens earlier chats: active ones continue, ended ones are read-only. |
 | 2 Trace & Evaluation | Every step of a conversation in order: messages, model calls, tool attempts and outcomes, guard decisions and state changes. Runs an eight-metric evaluation (rules plus a model judge) with a verdict and cited evidence. Each conversation is tagged with its source. |
 | 3 Annotation & Gold | Human review of completed conversations: ratings, error labels, comments, saved drafts with revisions, submission and approval. Approved reviews become append-only, versioned gold records with filters, JSONL export and a calibration view. |
 | 4 Test Agent Studio | Configurable test customers (persona, objective, known facts, behaviours, difficulty, limits). Saves are versioned; presets, duplicate, a preview of the exact instructions and a live sample first message. |
@@ -94,7 +94,7 @@ Restart the backend after editing `.env`; it reads the file at startup. The head
 | Service | Address |
 |---|---|
 | Backend API (FastAPI) | <http://127.0.0.1:8000> (health check: `/api/health`) |
-| Frontend (Vite development server) | <http://127.0.0.1:5173>; it forwards `/api` to the backend |
+| Frontend (Vite development server) | <http://localhost:5173>; it forwards `/api` to the backend |
 
 ## Running the application
 
@@ -107,10 +107,10 @@ python -m uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 
 
 # Terminal 2: frontend
 cd frontend
-npm run dev -- --host 127.0.0.1
+npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. The header shows `API: ok` when the backend is reachable. For a guided tour of all seven tabs, follow the [demo script](docs/DEMO_SCRIPT.md).
+Open <http://localhost:5173>. The header shows `API: ok` when the backend is reachable. For a guided tour of all seven tabs, follow the [demo script](docs/DEMO_SCRIPT.md).
 
 ## Offline and live mode
 
@@ -154,6 +154,14 @@ npx playwright test
 
 The browser tests run on two viewports (1440 and 1280 px wide). Delete `data/e2e.db` to start them from an empty database again. Live checks (a real chat, a payment approval, the live judge, live agent-to-agent runs) are not part of these commands: they need a key and spend model quota. Their results are recorded in the status log.
 
+The opt-in live smoke test makes one balance question, one payment with approval and one judge call against the real model, at most 14 model calls, on a temporary database. It also checks that the key never appears in responses, logs or storage. It is skipped unless you switch it on:
+
+```powershell
+$env:AGENTIQ_LIVE_SMOKE = "1"
+python -m pytest backend/tests/live -v -s
+Remove-Item Env:AGENTIQ_LIVE_SMOKE
+```
+
 ## Troubleshooting
 
 | Problem | What to do |
@@ -161,9 +169,11 @@ The browser tests run on two viewports (1440 and 1280 px wide). Delete `data/e2e
 | The header shows the API as unreachable, or a page says "Could not reach the API" | Start the backend (Terminal 1) and check <http://127.0.0.1:8000/api/health>. Then use the page's **Try again** button. |
 | `Activate.ps1 cannot be loaded because running scripts is disabled` | Run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` in that terminal, or call `.\.venv\Scripts\python.exe` directly instead of activating. |
 | `Port 5173 is in use` or the backend cannot bind port 8000 | Another copy is running. Stop it, or find it with `Get-NetTCPConnection -LocalPort 8000 -State Listen` and stop that process. |
+| Every page at port 5173 is `404` or "This localhost page can't be found" | Vite was given an extra argument it read as the folder to serve: in PowerShell, `npm run dev -- --host 127.0.0.1` loses the `--`. Stop it and run plain `npm run dev`. |
 | Vite warns about the Node.js version | Node 22.12 or later removes the warning; 22.11 works. |
 | Tab 1 says no live model is configured although `.env` has a key | Restart the backend; check that provider, model and key are all set and that `LLM_OFFLINE` is not set in that terminal. |
-| A reply fails with `PROVIDER_RATE_LIMITED` | The model's daily free quota is used up. Wait for the reset, or use offline mode. `PROVIDER_UNAVAILABLE` usually means a wrong key or no network. |
+| A reply fails with `PROVIDER_RATE_LIMITED` | The model's daily free quota or per-minute limit is used up. Wait a minute (or for the daily reset), or use offline mode. |
+| A reply says "I ran into a technical problem" | The model call failed; the failed step in Tab 2 shows the code. `PROVIDER_UNAVAILABLE` or `PROVIDER_TIMEOUT`: network or Google's side, try again. `PROVIDER_AUTH_FAILED`: wrong key in `.env`. `PROVIDER_INVALID_REQUEST`: Google rejected the request itself; the backend terminal logs the reason (key masked). |
 | Tabs 6 or 7 take several seconds the first time | They build their illustrative dataset once (about 8–10 seconds). Later visits are fast. |
 | Browser tests call the live model or fail on Tab 1 | The backend was started with a key. Restart it with `$env:LLM_OFFLINE = "1"`. |
 | `Executable doesn't exist` from Playwright | Run `npx playwright install chromium` in `frontend/`. |
@@ -202,7 +212,7 @@ artifacts/screenshots/      Screenshots cited as evidence in the status log
 ## Known limitations
 
 - **Live model:** the project uses `gemini-3.5-flash-lite`, on which a full live payment with approval, the live judge and live agent-to-agent runs passed (2026-12-05 and 2026-12-06). Free-tier daily quotas are small; when one runs out, replies fail and the trace shows `PROVIDER_RATE_LIMITED`. No token streaming: a reply appears whole, with a "replying" status meanwhile.
-- **Still to check with the live model:** the five main flows end to end with 4–5 exchanges each, an opt-in live smoke test, and that prompt 1.1 states payment details once rather than twice. The browser tests cover everything else offline; a Tab 1 chat cannot run offline.
+- **Found in the live checks (open):** when the customer does not say which account to pay from, the assistant may pick one itself instead of asking; the approval still shows the account, so nothing moves without consent, but the automated evaluation does not catch it (a human review did). In a dispute it may describe the process in general terms that no tool supports. The free tier also has a per-minute limit: many messages in quick succession return `PROVIDER_RATE_LIMITED`.
 - **Review:** a single reviewer identity, who approves their own reviews (labelled as a simplified workflow). Calibration shows N/A until evaluated conversations are approved, and no seeded case is in the holdout split.
 - **Live testing budget:** at most 20 live runs per UTC day, 5 per batch, 2 at a time, 40 model calls and 8 minutes per run. Offline replay covers only the two card-payment scenarios and has no judge, so its runs are evaluated as INCOMPLETE.
 - **Dashboard data:** pre-production (320 conversations) and production (30 simulated days, 385 conversations) are scripted and illustrative, with faults planted on purpose; they are labelled on every screen. Thresholds are demo values, not a bank's release criteria. Alerts describe what was observed and suggest checks; they do not identify causes, and nothing is rolled back automatically.

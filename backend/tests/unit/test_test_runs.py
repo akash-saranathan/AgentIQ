@@ -185,7 +185,7 @@ def test_an_agent_provider_error_is_handled_by_agent1_and_the_run_continues(db):
     replies = [e["data"]["text"] for e in events_after(db, run["id"])
                if e["type"] == "message" and e["data"]["speaker"] == "agent1"]
     assert (run["status"], run["stop_reason"]) == ("completed", "max_exchanges")
-    assert replies[-1].startswith("I wasn't able to complete that request")
+    assert replies[-1].startswith("Sorry, I ran into a technical problem")  # a failed call, not a bad question
 
 
 def test_the_model_call_budget_stops_a_run(db, monkeypatch):

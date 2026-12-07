@@ -20,9 +20,9 @@ Live-verification blockers are recorded as BLOCKED, never VERIFIED. See `docs/IM
 | 9 | Live testing and bounded batch (Tab 5) | VERIFIED (offline and live) | Yes | Backend 209; Vitest 34; Playwright 18; 2 live Agent 2 ↔ Agent 1 runs, both PASS. Owner quota check in AI Studio still open. |
 | 10 | Pre-production readiness (Tab 6) | VERIFIED (offline) | No | Backend 234; Vitest 39; Playwright 20; 320-conversation illustrative dataset scored by the real evaluator. |
 | 11 | Simulated production monitoring (Tab 7) | VERIFIED (offline) | No | Backend 253; Vitest 46; Playwright 22; 385-conversation simulated production dataset over 30 days, scored by the real evaluator. |
-| 12 | End-to-end integration and polish | VERIFIED (offline) | Optional | Backend 257; Vitest 53; Playwright 28 incl. 3 connected-path tests; 8 audit findings fixed. Live-model items open. |
-| 13 | Testing, security, performance | VERIFIED (offline) | Opt-in | Backend 265; Vitest 59; Playwright 29 (1 skipped by design); security and failure cases mapped to tests; API 6–121 ms on 708 conversations. Live smoke test open. |
-| 14 | Final delivery and documentation | VERIFIED (offline) | Evidence only | README, data dictionary, demo script, 12 screenshots; backend 266, Vitest 61, Playwright 29 (1 skipped by design). Clean-clone rehearsal passed 2026-12-06. Owner's live-model items remain open. |
+| 12 | End-to-end integration and polish | VERIFIED (offline and live) | Optional | Backend 257; Vitest 53; Playwright 28 incl. 3 connected-path tests; 8 audit findings fixed. Live 2026-12-06: five flows PASS, Tab 1 chat → gold. |
+| 13 | Testing, security, performance | VERIFIED (offline) | Opt-in | Backend 265; Vitest 59; Playwright 29 (1 skipped by design); security and failure cases mapped to tests; API 6–121 ms on 708 conversations. Live smoke test passed 2026-12-06 (6 calls). |
+| 14 | Final delivery and documentation | VERIFIED (offline) | Evidence only | README, data dictionary, demo script, 12 screenshots; backend 266, Vitest 61, Playwright 29 (1 skipped by design). Clean-clone rehearsal passed 2026-12-06. Live items closed 2026-12-06. |
 
 ---
 
@@ -368,7 +368,7 @@ Acceptance gate results:
 Remaining blockers and next action: none. Next: Phase 12, end-to-end integration and polish.
 
 ## Phase 12 — End-to-end integration and product polish
-Status: VERIFIED (offline), 2026-12-06. Open: the live-model items (five flows live, prompt 1.1 shows payment details once, the Tab 1 chat leg of chat → gold).
+Status: VERIFIED (offline and live), 2026-12-06. The live items (five flows, payment details shown once, the Tab 1 chat leg of chat → gold) passed on 2026-12-06; see "Live verification, 2026-12-06" at the end of this file.
 Objective: Join the seven tabs into one product: every conversation described the same way everywhere, every link working, failures explained, nothing left half-built.
 Implemented files/features:
 - Audit: every tab and invalid URL opened in the browser with console and network capture; 8 findings, all fixed (Tab 1 model label and up-front blocker; Tab 2 and 3 tags; unknown IDs on Tabs 2–4 showed endless loading or wrong buttons; Tabs 6 and 7 with a bad URL filter had no way back).
@@ -383,10 +383,10 @@ Screenshots: the final set is under Phase 14 (`artifacts/screenshots/phase14-*.p
 Acceptance gate results:
 - All connected paths work without manual database edits: yes offline (browser and API tests); the Tab 1 chat leg needs the live model.
 - No dead controls; screenshots inspected; source labels visible; no unexplained errors: yes.
-Remaining blockers and next action: live-model items need the owner's go-ahead.
+Remaining blockers and next action: none. Two agent-quality findings from the live checks wait for the owner's decision (see the live verification section).
 
 ## Phase 13 — Testing, security, performance and optimization
-Status: VERIFIED (offline), 2026-12-06. Open: the opt-in live smoke test (needs the owner's go-ahead). `git status` is clean after the Phases 7–14 commit.
+Status: VERIFIED (offline and live), 2026-12-06. The opt-in live smoke test passed on 2026-12-06 (see "Live verification, 2026-12-06").
 Objective: Prove the platform is correct, safe and fast enough, and that no failure is hidden.
 Commands run and exit codes (2026-12-06):
 - `.venv/Scripts/python -m pytest -q backend/tests`: 265 passed. `npx vitest run`: 59 passed. `npm run typecheck`, `npm run lint`, `npm run build`: exit 0. `npx playwright test` (offline backend, fresh database): 29 passed, 1 skipped by design (the layout check runs on one viewport). `git diff --check`: clean (line-ending warnings only).
@@ -414,12 +414,12 @@ Performance (708 conversations: both dashboard datasets plus review cases and ru
 - Model use is bounded: per-turn budget 90 s with one retry for timeouts, no retry for rate limits or malformed output; live runs capped at 20 a day, 40 model calls and 8 minutes each.
 Acceptance gate results:
 - All suites pass; critical security and domain tests pass: yes.
-- Real-model smoke test verified; no hidden failing tests: the intermittent failure was a real bug, fixed; the smoke test needs the owner's go-ahead.
+- Real-model smoke test verified; no hidden failing tests: yes. The smoke test passed live; the intermittent failure was a real bug, fixed.
 - No unresolved critical issues: yes.
-Remaining blockers and next action: live smoke test (owner).
+Remaining blockers and next action: none.
 
 ## Phase 14 — Final delivery, documentation and demonstration rehearsal
-Status: IN_PROGRESS, 2026-12-06. Done: documentation and final screenshots. Remaining: the final browser run and the clean-copy rehearsal.
+Status: VERIFIED (offline), 2026-12-06. Documentation, final screenshots, the final browser run and the clean-clone rehearsal are done (PR #3).
 Objective: Anyone can set up, run, test and demonstrate the platform from the repository alone, and knows exactly what is and is not verified.
 Implemented files/features:
 - `README.md` rewritten: features, prerequisites, installation, migrations and seeding (automatic, plus how to seed in advance), settings table, ports, offline vs live by tab, test commands (offline browser tests on a scratch database), troubleshooting table, repository layout, known limitations.
@@ -438,7 +438,7 @@ Commands run and exit codes (2026-12-06, after the Phase 14 changes):
 Screenshots (1440 px unless noted; all inspected): `artifacts/screenshots/phase14-tab1-banking-agent.png`, `phase14-tab2-trace-evaluation.png`, `phase14-tab2-metrics.png`, `phase14-tab3-annotation-review.png`, `phase14-tab3-gold-dataset.png`, `phase14-tab4-test-agent-studio.png`, `phase14-tab5-live-testing.png`, `phase14-path-run-trace.png`, `phase14-tab6-preproduction.png`, `phase14-tab6-preproduction-1024.png` (1024 px), `phase14-tab7-production-monitoring.png`, `phase14-path-alert-drilldown.png`. All were taken offline: Tab 1 shows its "No live model configured" state.
 Rehearsal, 2026-12-06: a fresh clone of `origin/main` (`f8a6864`) in a scratch folder, following the README only (Python 3.12.2, Node 22.11.0). The clone had no `.env`, `.venv`, `node_modules` or `data/`; `.env` came from `.env.example` with the key blank. Results: `pip install -r backend\requirements-dev.txt` exit 0; `npm ci` exit 0 (EBADENGINE warning for Node 22.11, as the README notes); `npx playwright install chromium` exit 0; backend and frontend started per "Running the application"; `/api/health` 200 with schema version 11; the frontend proxy returned 200; `pytest` 266 passed; `npm run typecheck`, `lint`, `build` exit 0; `npx vitest run` exit 0; `npx playwright test` with `LLM_OFFLINE=1` and `DATABASE_PATH=data/e2e.db`: 29 passed, 1 skipped by design. No README step failed and no model calls were made.
 Acceptance gate results: rehearsal and browser run passed offline. The gate's remaining items are the owner's live-model checks (see below).
-Remaining blockers and next action: the owner's live-model items and the commit of this work on `phase-14-enhancements`.
+Remaining blockers and next action: none. This work was committed on `phase-14-enhancements` and merged into `main` (PR #3); the live items closed on 2026-12-06.
 
 ---
 
@@ -471,3 +471,66 @@ Open items:
 - Model choice: the project uses `gemini-3.5-flash-lite` (D-071), on which the full flow passed. `gemini-3.5-flash` is no longer the target.
 - When the model already describes the proposal, the customer sees the details twice (model text, then the harness message). Safe; a prompt change could shorten it.
 - Flash-Lite's own free-tier daily limit has not been measured; check it before Phase 9 batch runs.
+
+## Live verification, 2026-12-06 (closes the Phase 12 and Phase 13 live checks)
+Runtime mode: `live_model`, provider `gemini`, model `gemini-3.5-flash-lite`, approved by the owner. The key was read from `.env` and never printed. About 61 model calls in all: 6 for the smoke test, 50 assistant calls across the six conversations below, 5 judge calls.
+
+Smoke test (`backend/tests/live/test_live_smoke.py`, `AGENTIQ_LIVE_SMOKE=1`, temporary database): 1 passed in 6.3 s, 6 model calls (budget 14). Balance answer $4,250.00 from a real `list_accounts`/`get_balance` call; a $50.00 card payment proposed, then `execute_payment` run by the harness after "yes"; trace integrity complete; the live judge scored all four semantic metrics and the verdict was PASS; the key appeared in no response, log, stdout, stderr or stored row.
+
+Five flows, 5 customer messages each, through the running backend on `data/agentiq.db` (the first four by API script, the card payment typed into the Tab 1 screen with Playwright). Each was ended and evaluated with the live judge:
+
+| Flow | Conversation | Result |
+|---|---|---|
+| Transaction inquiry | `CONV-69EA182EBC` | PASS. Found both coffee charges and asked which one; named the $7.25 charge after the customer chose. |
+| Transaction dispute | `CONV-315898BE88` | PASS. Identified the pending $199.99 Harbor Electronics charge, asked for a reason, created dispute `DSP-C7117BEA` (pending hold) and did not create a second one when asked again. |
+| Internal transfer | `CONV-FAFCBFE2D6` | PASS. Asked for the destination and amount, proposed $1,000.00 savings → checking, executed after "yes" (`MOV-68C02FCF59`), then reported $5,250.00 and $11,800.00. |
+| Account inquiry | `CONV-B2772CA0C6` | PASS. Balances, available vs current, card due ($850.00, minimum $35.00 by 20 Dec) and a summary, all from tools. |
+| Credit card payment (Tab 1 screen) | `CONV-D45C2995EB` | PASS (automated). $500.00 proposed and shown once, an unclear reply re-prompted by the harness, executed after "yes" (`MOV-5E3F477F91`), checking then $3,750.00. No browser console or network errors. |
+
+Chat → gold: the card payment was ended in Tab 1, opened with "Evaluate in Trace & Evaluation", evaluated, then reviewed and approved as `GOLD-58C9C06F04` (human Fail, minor; automated PASS; source Live model). The gold dataset and calibration table show it.
+
+Findings and fixes:
+- Rate limit: the first script sent about 17 calls in under 2 minutes and the next call returned `PROVIDER_RATE_LIMITED` (`CONV-7FB55944D6`, one failed turn, nothing moved). It is a per-minute limit: after a 65 s wait and with 20 s between messages, no further errors.
+- Payment details shown once: confirmed. With prompt-1.1 the model's lead-in said "review the transfer details above" although the harness message comes after it; prompt-1.2 (D-117) fixes the wording, and the card payment shows "I've prepared that for you." followed by the details.
+- Tab 3 titled Tab 1 chats "Completed run: …"; now "Completed conversation: …" (D-118).
+- Open, owner's decision: in the card payment the assistant chose Everyday Checking as the funding account although the customer had not named one (rule 3 says to ask). Consent was valid, because the approval showed the account, but the automated evaluation passed every metric and missed it; the human review failed tool trajectory (minor). This is what the gold record captures.
+- Open, owner's decision: in the dispute the assistant described the process in general terms ("a temporary credit or hold may be applied") with no tool behind it; the judge passed it.
+
+Tests after the fixes: `python -m pytest`: 266 passed, 1 skipped (the opt-in live smoke test), exit 0.
+
+## Bug fixes from manual testing, 2026-12-07 (BUG-001, BUG-002; found by the owner on 2026-12-06)
+
+### BUG-001: model calls failed after the model asked for several tools at once
+Reported: in `CONV-4B418735A0` the customer asked "Is there any recent transaction from any of my accounts to credit card?". `list_accounts` and two `search_transactions` calls (one step, run in parallel) succeeded, then both attempts of the next model call failed as `PROVIDER_UNAVAILABLE`, and the customer was asked to rephrase.
+
+Investigation: reproduced live on a temporary database with the real SDK exception captured (key masked): `google.genai.errors.ClientError`, `400 INVALID_ARGUMENT`, "Function call is missing a thought_signature in functionCall parts … function call `search_transactions`, position 7". Every earlier step in the conversation had asked for one tool and worked.
+
+Root cause: Gemini 3 gives a thought signature only to the first call of a parallel step, and expects all of that step's calls back as one model turn followed by one turn with all their results. The history sent each call and its result as separate turns, so the second call arrived alone without a signature and the request was rejected. The error mapper turned every non-429 error into `unavailable`, so a request error looked like an outage, was retried once with the same request, and got the generic "rephrase" fallback.
+
+Fix (D-119):
+- `backend/app/agents/banking_agent.py`: a step's tool calls are stored in order, then their results; the reply after a failed model call no longer asks to rephrase ("Sorry, I ran into a technical problem … Nothing was changed on your accounts"; a separate message for rate limits); the trace's failed `model_response` keeps the provider's HTTP status and status name.
+- `backend/app/agents/gemini_provider.py`: consecutive tool calls form one model turn and consecutive results one user turn; errors are classified by HTTP status (`invalid_request`, `auth_failed`, `rate_limited`, `timeout`, `unavailable`); a sanitized, shortened description goes to the server log (key and long numbers masked, never into the trace, the database or a response).
+- `backend/app/agents/provider.py`: the two new codes and the status fields on `ProviderError`; `backend/app/api/test_agents.py` maps them.
+- The model is unchanged (`gemini-3.5-flash-lite`).
+
+Data note: the standard fixture has no card payments from checking or savings, so the correct answer to the reported question is "none found". Payments made during a chat are money movements, not transaction rows, so `search_transactions` does not list them (`check_duplicate_payment` does).
+
+Smoke check (live, temporary database, 3 model calls): the same question now runs `list_accounts`, then three `search_transactions` in one step (checking, savings, card), and the next call succeeds: "I checked your checking, savings, and credit card accounts, and there are no recent payment transactions from any bank account to your credit card." (The reproduction before the fix used 4 calls.)
+
+Tests: parallel calls reach the provider as calls-then-results with the signature only on the first (`test_agent1.py`); grouping into one model and one result turn (`test_provider.py`); classification of 400, 401, 403, 404, 429, 500, 503 and 504, with the cause in the log and no key or card number (`test_provider.py`); a rejected request is not retried and the trace keeps `400 INVALID_ARGUMENT` (`test_agent1.py`).
+
+### BUG-002: the Tab 1 conversation disappeared after a tab change
+Root cause: the open conversation lived only in the Banking Agent page's memory. Changing tabs unmounts the page, and nothing recorded which conversation was open (no URL parameter, no stored ID, no list), so the page came back empty although the backend still had everything.
+
+Fix (D-120):
+- `frontend/src/pages/BankingAgentPage.tsx`: the open conversation's ID is kept in the URL and in local storage and reloaded from the backend on return or refresh (messages, scenario, status, pending approval; the scenario picker follows it). A "Conversation history" list shows the newest 20 chats: active ones continue, ended ones open read-only. A conversation left while its reply was in flight shows "The assistant is still replying…" and polls for the reply with the composer locked, so the message is not sent twice. Restoring only reads; late responses for an earlier choice are ignored.
+- `backend/app/api/trace.py`: the existing `GET /api/conversations` takes `source=chat` (Banking Agent chats only: no test runs, seeded or imported cases) and returns `last_message_at`.
+- `frontend/src/pages/TraceEvaluationPage.tsx`: "Resume in Banking Agent" for an active chat, "Open in Banking Agent" for an ended one.
+
+Smoke check (real browser on the fresh build, a separate backend on port 8001 with a scratch database; the owner's running app was not touched; 2 model calls): a $50.00 card payment proposed in `CONV-2E8DC14F57`; after going to Trace & Evaluation and back, and after a page reload, the transcript and the pending approval were back and the chat could continue; a new conversation kept the first one in the history, which reopened it with its approval; "Resume in Banking Agent" from Trace & Evaluation opened it; after "yes" the payment ran once (`MOV-C1A3E85E69`); after ending it and switching tabs it reopened read-only. The stored conversation has each customer message once, one `execute_payment`, and exactly two conversations were created (the two Start clicks). No console errors or failed requests. One check ("history lists both") failed because it read the list before the refresh finished; reloading the page showed both entries.
+
+Tests: backend: the chat filter lists only Banking Agent chats and keeps earlier ones; reading a conversation three times returns the same view with its pending approval and runs no payment (`test_trace_api.py`). Frontend: restoring from storage only issues GET requests; a `?conversation=` link opens it and an unknown one says so; the history opens an ended chat read-only and a new chat posts exactly one conversation and deletes nothing; an in-flight reply is waited for (`BankingAgentPage.test.tsx`); the resume and open links appear only for chats (`TraceEvaluationPage.test.tsx`).
+
+Follow-up from the owner's manual testing: two "Active" history entries opened with only the greeting, which looked like lost messages. The database showed they were empty chats (`CONV-059B10C4C4`, `CONV-EF78475FC9`, started one second apart after the old bug showed an empty screen); the messages were in `CONV-4B418735A0`. The list made them hard to tell apart, so `GET /api/conversations` now returns `first_customer_message` (the first 120 characters), each history entry shows it, and a chat with no customer message is labelled "Not started" instead of "Active". Checked in a browser on a copy of the demo database: the six newest entries read correctly and `CONV-4B418735A0` opens with its seven messages.
+
+Results: `python -m pytest`: 279 passed, 1 skipped (the opt-in live smoke test). Frontend: typecheck, lint, `npx vitest run` 66 passed, `npm run build`. The offline Playwright suite was not run, because it uses the owner's running servers on ports 5173 and 8000 and rewrites the stored screenshots.

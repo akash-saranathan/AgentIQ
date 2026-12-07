@@ -1,19 +1,20 @@
 from google.genai import types
 
-from backend.app.agents.gemini_provider import _content, _signatures
+from backend.app.agents.gemini_provider import _contents, _signatures
 
 
 def test_function_call_keeps_its_thought_signature_when_sent_back():
     item = {"kind": "tool_call", "name": "get_balance", "args": {"account_id": "ACC-1001-CHK"},
             "signature": b"sig-123"}
-    content = _content(item, types)
+    [content] = _contents([item], types)
+    assert content.role == "model"
     part = content.parts[0]
     assert part.function_call.name == "get_balance"
     assert part.thought_signature == b"sig-123"
 
 
 def test_missing_signature_is_sent_as_none_not_dropped():
-    content = _content({"kind": "tool_call", "name": "list_accounts", "args": {}}, types)
+    [content] = _contents([{"kind": "tool_call", "name": "list_accounts", "args": {}}], types)
     assert content.parts[0].thought_signature is None
 
 

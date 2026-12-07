@@ -4,7 +4,7 @@ A guided tour of AgentIQ's seven tabs, about 20 minutes. It follows one story: a
 
 ## Before you start
 
-1. Set up and start the app as in the [README](../README.md): backend on port 8000, frontend on <http://127.0.0.1:5173>.
+1. Set up and start the app as in the [README](../README.md): backend on port 8000, frontend on <http://localhost:5173>.
 2. Decide on the mode. **With a key** in `.env`, every step works. **Without one**, Tab 1 chat, the judge, Tab 4's sample message and live runs in Tab 5 are unavailable; each step below says what to show instead. Say which mode you are in at the start, and point at the source label under each page title: every screen says where its data comes from.
 3. For a clean start, click **Reset demo data…** at the bottom of the sidebar and confirm. Opening Tabs 6 and 7 once before the demo builds their datasets (about 10 seconds each), so they open at once later.
 
@@ -25,6 +25,7 @@ The bank, its customer (Jordan Lee) and all transactions are fictional fixtures.
 1. Scenario **Credit card payment · standard**, **New conversation**.
 2. Type: `Pay $500 on my card from checking.`
 3. The assistant prepares the payment; the approval panel shows the amount, From (Everyday Checking ****4821), To (Rewards Card ****0056) and the expiry time (10 minutes). Nothing has moved yet.
+   Optional: open another tab and come back, or reload the page. The conversation and its approval are still there; **Conversation history** lists every chat.
 4. Type `yes`. The payment runs; the assistant reports it with a reference. Ask `What's my checking balance now?`: $3,750.00.
 5. Click **End conversation**, then **Evaluate in Trace & Evaluation** to go to Tab 2.
 

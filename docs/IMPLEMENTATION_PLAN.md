@@ -102,6 +102,6 @@ Requirements are from the build prompt. "Phase" is where it is built and verifie
 | B-002 | Gemini free-tier limits are low | Live runs capped | Observed 2026-12-05: `gemini-3.5-flash` allows 20 requests per day on the free tier (HTTP 429). Keep runs bounded; Phase 9 batches need Flash-Lite, a higher tier or billing. |
 | B-003 | Current Gemini model ID not confirmed | Adapter config may be wrong | Resolved 2026-12-05: `gemini-3.5-flash` and `gemini-3.5-flash-lite` confirmed with the models list. |
 | B-004 | Git has no author name or email on this computer | The approved commit of Phases 7–14 cannot be made | Resolved 2026-12-06: the owner chose `kaajalkrish` with the GitHub private email, set for this repository only. |
-| B-005 | Live checks spend free-tier quota | Five live flows and the live smoke test wait | Open 2026-12-06: run after the owner checks the Flash-Lite quota and gives the go-ahead. |
+| B-005 | Live checks spend free-tier quota | Five live flows and the live smoke test wait | Resolved 2026-12-06: the owner gave the go-ahead; smoke test, five flows and the live chat → gold leg passed in about 61 calls. A per-minute rate limit applies, so live scripts pause between messages. |
 | R-001 | Build prompt and Technical Design conflict | Scope confusion | Resolved by D-001; Technical Design is background only. |
 | R-002 | Playwright browser download is large | Slow Phase 12 setup | One-time cost; acceptable. |

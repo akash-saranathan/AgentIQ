@@ -3,9 +3,9 @@
 A one-page checklist of every phase: each sub-task from the build prompt, ticked when it is done.
 Detailed evidence (commands, test counts, conversation IDs) is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Design choices are in [DECISIONS.md](DECISIONS.md). Requirements come from [AGENT_EVALUATION_BUILD_PROMPT.md](../AGENT_EVALUATION_BUILD_PROMPT.md).
 
-**Last updated:** 2026-12-06
-**Branch:** `agentiq-phases-7-14`
-**Live model:** `gemini-3.5-flash-lite` (free tier; daily quota limited, see D-071)
+**Last updated:** 2026-12-07
+**Branch:** `tracker-after-pr3` (6 commits on top of `main` `630e2e1`; pushed with a pull request into `main`, owner's go-ahead 2026-12-07)
+**Live model:** `gemini-3.5-flash-lite` (free tier: a daily quota and a per-minute limit, see D-071; verified live on 2026-12-06)
 
 Legend: ✅ Done · 🟡 Done with open items · 🔄 In progress · ⬜ Not started · ⛔ Blocked
 Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item is planned.
@@ -15,24 +15,24 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | Phase | Title | Tab | Status | Sub-tasks done | Depends on | Live key |
 |---|---|---|---|---|---|---|
 | 0 | Discovery, requirements and plan | — | ✅ Done | 12 / 12 | — | No |
-| 1 | Project foundation and UI shell | All | 🟡 Open items | 26 / 27 | 0 | No |
+| 1 | Project foundation and UI shell | All | 🟡 Optional: Node upgrade | 26 / 27 | 0 | No |
 | 2 | Deterministic banking environment and tools | — | ✅ Done | 35 / 35 | 1 | No |
-| 3 | Agent 1: banking chatbot | 1 | 🟡 Open items | 31 / 38 | 2 | Smoke test |
-| 4 | Observability and traces | 2 | 🟡 Open items | 21 / 22 | 3 | No |
-| 5 | Hybrid evaluation engine | 2 | 🟡 Open items | 44 / 48 | 4 | Judge smoke test |
-| 6 | Human annotation workspace | 3 | 🟡 Open items | 29 / 30 | 5 | No |
+| 3 | Agent 1: banking chatbot | 1 | 🟡 Optional: account summary | 37 / 38 | 2 | Smoke test |
+| 4 | Observability and traces | 2 | ✅ Done | 22 / 22 | 3 | No |
+| 5 | Hybrid evaluation engine | 2 | 🟡 Stretch only | 46 / 48 | 4 | Judge smoke test |
+| 6 | Human annotation workspace | 3 | 🟡 Stretch only | 29 / 30 | 5 | No |
 | 7 | Gold dataset | 3 | ✅ Done | 35 / 35 | 6 | No |
 | 8 | Agent 2: Test Agent Studio | 4 | ✅ Done | 32 / 32 | 1, 3 | Runtime check |
-| 9 | Live agent-to-agent testing and batch | 5 | 🟡 Open items | 40 / 41 | 3, 5, 8 | Yes |
+| 9 | Live agent-to-agent testing and batch | 5 | 🟡 Owner: quota check | 40 / 41 | 3, 5, 8 | Yes |
 | 10 | Pre-production readiness dashboard | 6 | ✅ Done | 38 / 38 | 5, 7 | No |
 | 11 | Simulated production monitoring | 7 | ✅ Done | 31 / 31 | 5, 7 | No |
-| 12 | End-to-end integration and polish | All | 🟡 Open items | 39 / 44 | 1–11 | Optional |
-| 13 | Testing, security and performance | — | 🟡 Open items | 34 / 36 | 12 | Opt-in |
-| 14 | Final delivery and documentation | — | ✅ Verified (offline) | 24 / 24 | 13 | No |
+| 12 | End-to-end integration and polish | All | ✅ Done | 46 / 46 | 1–11 | Optional |
+| 13 | Testing, security and performance | — | ✅ Done | 36 / 36 | 12 | Opt-in |
+| 14 | Final delivery and documentation | — | ✅ Done | 24 / 24 | 13 | No |
 
-**Progress:** all 15 phases (0–14) built. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 are open only for live-model checks.
+**Progress:** all 15 phases (0–14) built. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 489 of 495 sub-tasks done (99%). The 6 still open are optional or stretch work and one owner task: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
 
-**Order:** 9 (chosen by the owner, done) → 10 (done) → 11 (done) → 12 → 13 → 14. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
+**Order:** 9 (chosen by the owner) → 10 → 11 → 12 → 13 → 14, all done. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
 ---
 
@@ -47,23 +47,48 @@ This file is the single place to see what is done and what is not. Every piece o
 6. **Evidence goes elsewhere.** Commands, test counts and IDs go in `IMPLEMENTATION_STATUS.md`; decisions go in `DECISIONS.md`. This file only tracks tasks.
 
 ## Current work
-**Now:** no offline work remains. Phase 14 closed 2026-12-06 (offline). Phases 12 and 13 are open only for live-model items.
-**Next:** the live-model items, after the owner's go-ahead.
+**Now:** BUG-001 and BUG-002 from the owner's manual testing are fixed (2026-12-07); the owner is testing them by hand. Two agent-quality findings from the live checks wait for the owner's decision.
+**Next:** the owner's decisions below; optional stretch items.
 
-- [ ] Phase 12: Tab 1 polish: payment details shown once (prompt-1.1 written; verify in the live flows)
-- [ ] Phase 12: five flows live with 4–5 exchanges (spends model calls: ask the owner first, after the quota check)
-- [ ] Phase 13: live smoke test (spends model calls: ask the owner first)
-- [ ] Phase 14: rehearsal: set up from a clean copy using only the README
-- [ ] Phase 14: final full test run (backend, frontend unit, browser) and test evidence in the status log
+- [ ] Owner's decision: the assistant chose the funding account itself when the customer did not name one (rule 3 says to ask). Consent stayed valid, because the approval showed the account. The automated evaluation passed it; the human review failed tool trajectory, minor (`GOLD-58C9C06F04`). A fix is a stricter prompt or a tool-level check, plus a live recheck
+- [ ] Owner's decision: in the dispute flow the assistant described the dispute process in general terms ("a temporary credit may be applied") with no tool behind it; the judge passed it. Decide whether the prompt should forbid process claims that no tool supports
 
-- [ ] Owner: check the Flash-Lite daily quota in AI Studio (Phase 9 used 2 live runs, 16 model calls, with no rate limit)
+- [ ] Owner: manual testing of the BUG-001 and BUG-002 fixes (restart the backend first; the frontend dev server picks up its changes by itself)
+- [ ] Browser test suite (offline Playwright) after the BUG-002 change: not run yet, because it uses the servers on ports 5173 and 8000
 
-- [ ] Phase 1: Node upgrade 22.11.0 → 22.23.5 via winget (first attempt ended without installing; a second attempt is still waiting with no output, most likely on the Windows permission prompt; `node --version` is still 22.11.0 on 2026-12-06)
+- [ ] Pull request from `tracker-after-pr3` into `main` (6 commits: tracker after PR #3, the start-command fix and smoke test, the live checks, the tracker refresh, BUG-001 and BUG-002, the history preview): review and merge
+
+- [ ] Owner: check the Flash-Lite daily quota in AI Studio (the owner chose to go ahead 2026-12-06; about 17 calls in under 2 minutes hit a per-minute rate limit, so live scripts now pause 20 s between messages)
+
+- [ ] Phase 1: Node upgrade 22.11.0 → 22.23.5 via winget (first attempt ended without installing; a second attempt is still waiting with no output, most likely on the Windows permission prompt; `node --version` is still 22.11.0 on 2026-12-06, after PR #3). Optional: the clean-clone rehearsal passed on 22.11.0 with only the expected EBADENGINE warning
 
 ## Work log
 Finished tasks, newest first.
 
+**2026-12-07**
+- [x] Found in the owner's manual testing of BUG-002: history entries all read "Transaction inquiry" plus an ID, and greeting-only chats looked "Active", so empty chats were mistaken for lost ones. Each entry now shows the customer's first message, and greeting-only chats say "Not started"; tests; checked in a browser on a copy of the demo database
+- [x] Branch `tracker-after-pr3` pushed and a pull request opened into `main` (owner's go-ahead)
+- [x] BUG-001 (owner's manual testing, `CONV-4B418735A0`): after the model asked for two tools at once, the next model call failed as `PROVIDER_UNAVAILABLE`
+  - [x] Real error found live: `400 INVALID_ARGUMENT`, "Function call is missing a thought_signature" (only the first call of a parallel step carries one)
+  - [x] A step's tool calls go back as one model turn, in order, and their results as one turn (D-119)
+  - [x] Provider errors classified by HTTP status (`invalid_request`, `auth_failed` are not retried); sanitized cause in the server log; provider status in the trace
+  - [x] A failed model call says "technical problem … nothing was changed", not "rephrase"
+  - [x] Tests; live smoke check (3 model calls): three searches in one step, then a correct "none found" answer
+- [x] BUG-002 (owner's manual testing): leaving Tab 1 and coming back showed an empty screen
+  - [x] Open conversation kept in the URL and local storage and reloaded from the backend after tab changes and refreshes (D-120)
+  - [x] Conversation history in Tab 1: active chats continue, ended ones open read-only; a new chat deletes nothing
+  - [x] "Resume in Banking Agent" / "Open in Banking Agent" in Trace & Evaluation
+  - [x] Restore only reads; a reply still in flight is waited for, so nothing is sent twice
+  - [x] Tests; browser smoke check on a separate backend and scratch database (one payment, no duplicates)
+
 **2026-12-06**
+- [x] Tracker: nine items carried to Phases 12 and 13 ticked where those phases finished them; branch, model and order lines brought up to date
+- [x] Phase 12 live checks (owner's go-ahead): five flows, 5 customer messages each, all evaluated PASS; card payment typed into the Tab 1 screen, then evaluation, human review and gold (`GOLD-58C9C06F04`, human Fail minor vs automated PASS); prompt-1.2; about 61 model calls
+- [x] Phase 13 live smoke test written and passed (6 model calls; the key reached no response, log, output or stored row)
+- [x] Found while running the app by hand: in PowerShell, the README's `npm run dev -- --host 127.0.0.1` loses the `--`, so Vite read `127.0.0.1` as the folder to serve and every page was 404. README, troubleshooting and demo script now use plain `npm run dev` and <http://localhost:5173> (the browser tests start Vite through a shell and were not affected)
+- [x] Tracker brought in line with PR #3: the two finished Phase 14 tasks removed from Current work, sub-task count restored to the progress line (471 of 493)
+- [x] Phase 14 closed offline (PR #3, `phase-14-enhancements`, merged into `main`): rehearsal from a fresh clone of `main` using only the README (install, start, backend 266, typecheck, lint, build, Vitest, browser 29 passed and 1 skipped by design, no model calls); final browser run recorded in the status log
+- [x] PR #2 (`agentiq-phases-7-14`, Phases 7–14) merged into `main`
 - [x] Commit of Phases 7–14 (author `kaajalkrish`, GitHub private email, set for this repository only), pushed as branch `agentiq-phases-7-14` with a pull request into `main`
 - [x] Phase 14: README rewritten (prerequisites, install, migrations and seeding, settings, ports, offline vs live, testing, troubleshooting, limitations); `docs/DATA_DICTIONARY.md` and `docs/DEMO_SCRIPT.md` written; status log, decisions (D-115, D-116) and plan updated
 - [x] Phase 14 and Phase 12: final screenshots of every tab and the key paths (12, inspected); 5 issues found and fixed (Tab 2 metric layout, raw codes on three screens, Tab 5 stale batch count, PowerShell offline switch `LLM_OFFLINE`, offline `.env.example`); backend 266, frontend 61 unit, typecheck, lint, build
@@ -276,7 +301,7 @@ Finished tasks, newest first.
 - [x] Link to the trace
 - [x] Awaiting-approval panel and tool-call list
 - [x] Honest "not configured" state without a key
-- [ ] Streaming or incremental replies in Tab 1 → Phase 12 (Phase 9 added SSE for Tab 5 runs only)
+- [x] Streaming or incremental replies in Tab 1 → settled in Phase 12: no token streaming, a replying status instead (D-114)
 - [ ] Optional compact account summary → Phase 12 (optional)
 
 **Tests**
@@ -285,24 +310,24 @@ Finished tasks, newest first.
 - [x] Malformed provider output
 - [x] Timeout and retries
 - [x] Tool error
-- [ ] Explicit conversation-reset test → Phase 13
+- [x] Explicit conversation-reset test → done in Phase 13
 - [x] Bounded live chat with real tool events (passed on `gemini-3.5-flash-lite`)
 - [x] No keys in UI or logs
 
 **Acceptance gate**
 - [x] Five flows available as scenarios
-- [ ] Five flows demonstrated live with 4–5 exchanges each → Phase 12
+- [x] Five flows demonstrated live with 4–5 exchanges each → done in Phase 12 (live, 2026-12-06)
 - [x] Multi-turn memory works
 - [x] Successful payment updates state; invalid payment prevented
 - [x] User can inspect prior messages
 - [x] Live model smoke test passed
 
 **Open items**
-- [ ] Payment details appear twice (model text, then harness message); shorten with a prompt change → Phase 12
-- [ ] Approval panel shows only type and amount; add source and target → Phase 12
-- [ ] "Tool calls in the last reply" shows the last 20 calls of the whole conversation → Phase 12
+- [x] Payment details appear twice (model text, then harness message); shorten with a prompt change → done in Phase 12 (prompt-1.1, then prompt-1.2; verified live 2026-12-06)
+- [x] Approval panel shows only type and amount; add source and target → done in Phase 12
+- [x] "Tool calls in the last reply" shows the last 20 calls of the whole conversation → done in Phase 12
 
-## Phase 4 — Observability and traces (Tab 2, part A) 🟡
+## Phase 4 — Observability and traces (Tab 2, part A) ✅
 
 **Build**
 - [x] Events: conversation lifecycle, customer and agent messages, model request/response metadata
@@ -325,7 +350,7 @@ Finished tasks, newest first.
 - [x] Refresh persistence
 - [x] No hidden reasoning fields
 - [x] UI evidence expansion (component tests)
-- [ ] Browser test for Tab 2 → Phase 12
+- [x] Browser test for Tab 2 → done in Phase 12
 
 **Acceptance gate**
 - [x] Payment conversation shows query, proposal, confirmation, guard and execution
@@ -381,7 +406,7 @@ Finished tasks, newest first.
 - [x] Missing trace evidence
 - [x] Critical failure override
 - [x] Live judge smoke test (PASS, 8 of 8)
-- [ ] Browser test for evaluation → Phase 12
+- [x] Browser test for evaluation → done in Phase 12
 
 **Acceptance gate**
 - [x] Evaluate button runs the real engine
@@ -389,7 +414,7 @@ Finished tasks, newest first.
 - [x] Re-evaluation is versioned
 - [x] Critical failure cannot be averaged away
 - [x] Unavailable results visible and excluded from denominators
-- [ ] Historical bad fixture clearly tagged and visible in Tab 2 (only built inside tests so far) → Phase 12
+- [x] Historical bad fixture clearly tagged and visible in Tab 2 → done in Phase 12 (tag "Historical flawed trace")
 
 **Optional**
 - [ ] Separate judge model (judge reuses the agent model, D-057) → stretch
@@ -590,7 +615,7 @@ Finished tasks, newest first.
 - [x] Agent 2 is reactive, not replay; small batch works; real model run verified
 
 **Before starting**
-- [ ] Check the Flash-Lite daily quota in AI Studio and size batches to fit → owner (needs the AI Studio account; 2 live runs ran without a rate limit)
+- [ ] Check the Flash-Lite daily quota in AI Studio and size batches to fit → owner (needs the AI Studio account; 2 live runs and about 61 calls on 2026-12-06 hit no daily limit, but a per-minute one)
 
 ## Phase 10 — Pre-production readiness dashboard (Tab 6) ✅
 
@@ -687,10 +712,10 @@ Finished tasks, newest first.
 - [x] User can see what deteriorated, when, how badly, which cohort, and the next action
 - [x] Baseline and current data reconcile; simulation label persistent; no causal claims
 
-## Phase 12 — End-to-end integration and polish 🟡
+## Phase 12 — End-to-end integration and polish ✅
 
 **Build: connections**
-- [ ] Chat → trace → evaluation → annotation → gold: built (Tab 1 End conversation and links; trace → evaluation → annotation → gold verified in the browser); the chat leg needs the live model
+- [x] Chat → trace → evaluation → annotation → gold (live 2026-12-06: a card payment typed into Tab 1, ended, evaluated in Tab 2, reviewed and approved as `GOLD-58C9C06F04`)
 - [x] Config → run → live → trace → evaluation → dashboard (browser: offline replay to trace and evaluation; API test: a live run joins the executed source)
 - [x] Production drilldown → annotation
 - [x] Shared provenance, versions, statuses and error messages everywhere
@@ -708,11 +733,11 @@ Finished tasks, newest first.
 **Carried over from Phases 1–6**
 - [x] Keyboard navigation and form-label checks (Phase 1, done 2026-12-05)
 - [x] Re-run shell browser tests (Phase 1, done 2026-12-05)
-- [ ] Shorten the duplicated payment details (Phase 3): prompt-1.1 tells the model not to restate a proposal; to verify in the live flows
+- [x] Shorten the duplicated payment details (Phase 3): verified live 2026-12-06; the details appear once, in the harness message (prompt-1.2 also fixes the model's lead-in line)
 - [x] Streaming or incremental replies in Tab 1 (Phase 3): no token streaming (D-114); the message shows at once with a replying status
 - [x] Approval panel shows source and target (Phase 3)
 - [x] Tool-call list shows only the last reply's calls (Phase 3)
-- [ ] Five flows demonstrated live with 4–5 exchanges (Phase 3)
+- [x] Five flows demonstrated live with 4–5 exchanges (Phase 3): all five, 5 customer messages each, 2026-12-06; the automated evaluation passed all five
 - [x] Historical bad case visible and tagged in Tab 2 (Phase 5)
 - [x] Browser tests for Tabs 2 and 3 (Phases 4, 5, 6)
 
@@ -734,25 +759,29 @@ Finished tasks, newest first.
 - [x] Tab 3 titles completed runs with the raw scenario ID ("Completed run (card_payment_success)"); found while fixing the above
 
 **Tests**
-- [ ] E2E: manual payment → evaluation (needs the live model: a Tab 1 chat cannot run offline)
+- [x] E2E: manual payment → evaluation (live browser run 2026-12-06, `CONV-D45C2995EB`: Tab 1 → End → Evaluate in Trace & Evaluation → verdict PASS; no console or network errors. A live script, not part of the offline suite)
 - [x] E2E: historical bad trace → annotation → gold approval
 - [x] E2E: synthetic config → live run → evaluation (offline replay in the browser; the live mode with a scripted model in API tests)
 - [x] E2E: dashboard filters and drilldowns
 - [x] Refresh and backend-restart persistence
 - [x] No browser console or network errors
 
+**Found during the Phase 12 live checks (2026-12-06)**
+- [x] The model's line before a proposal said "review the details above", but they appear after it; prompt-1.2 fixes the wording (live: "I've prepared that for you.")
+- [x] Tab 3 titled Tab 1 chats "Completed run: …"; now "Completed conversation: …" (the source tag says chat or run)
+
 **Acceptance gate**
-- [ ] All connected paths work without manual database edits: every offline path verified in the browser (3 connected-path tests); the Tab 1 chat leg needs the live model
+- [x] All connected paths work without manual database edits: offline paths in the browser tests (3 connected-path tests); the Tab 1 chat leg live on 2026-12-06
 - [x] No dead controls; screenshots inspected; source labels visible; no unexplained errors
 
-## Phase 13 — Testing, security and performance 🟡
+## Phase 13 — Testing, security and performance ✅
 
 **Full test run**
 - [x] Backend unit and integration tests (265 pass)
 - [x] Frontend lint, typecheck, unit tests and build (59 unit tests)
 - [x] Playwright browser tests (29 pass; 1 skipped by design: the layout check runs on one viewport)
 - [x] `git diff --check` and clean `git status`: diff check clean; status clean after the Phases 7–14 commit (2026-12-06)
-- [ ] Opt-in live smoke test with bounded cost and redacted logs (spends model calls: needs the owner's go-ahead)
+- [x] Opt-in live smoke test with bounded cost and redacted logs (`backend/tests/live/test_live_smoke.py`, budget 14 calls; passed live 2026-12-06 in 6 calls; the key reached no response, log, output or stored row)
 - [x] Explicit conversation-reset test (from Phase 3)
 - [x] Investigate the failures of `test_only_the_shown_proposal_stays_pending`: reproduced (8 in 500); cause: trace redaction masked IDs whose random part was all digits; fixed, 0 in 1,000
 - [x] Investigate the Vitest load failures right after edits: not reproduced in 6 runs right after edits with the dev server up; Vitest now keeps its own cache so the two never share one
@@ -792,10 +821,10 @@ Finished tasks, newest first.
 
 **Acceptance gate**
 - [x] All suites pass; critical security and domain tests pass
-- [ ] Real-model smoke test verified; no hidden failing tests (no hidden failures: the flaky test was a real bug, now fixed; the smoke test needs the live model)
+- [x] Real-model smoke test verified; no hidden failing tests (smoke test passed live 2026-12-06; the flaky test was a real bug, fixed)
 - [x] No unresolved critical issues
 
-## Phase 14 — Final delivery and documentation ✅ (offline; owner's live items open)
+## Phase 14 — Final delivery and documentation ✅
 
 **Documentation**
 - [x] README: prerequisites, install, migrate, seed, start, test commands
@@ -840,7 +869,7 @@ Finished tasks, newest first.
 - [x] Live model verified (full payment flow and live judge passed)
 - [x] Playwright browser installed (Chromium)
 - [ ] Node 22.12+ (22.11 works with a warning) → optional
-- [ ] Flash-Lite daily quota checked in AI Studio → owner (Phase 9 used 2 live runs without a rate limit)
+- [ ] Flash-Lite daily quota checked in AI Studio → owner (no daily limit hit so far; a per-minute limit applies)
 
 ## How to update this file
 Follow the "Working rules" near the top. In short: add a task before starting, tick it in the same change that finishes it, refresh the overview counts and "Last updated", and move finished "Current work" tasks to the "Work log".

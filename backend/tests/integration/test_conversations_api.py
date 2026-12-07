@@ -73,4 +73,5 @@ def test_provider_failure_is_a_fallback_not_a_500(tmp_path):
             "conversation_id"]
         response = client.post(f"/api/conversations/{cid}/messages", json={"content": "balance?"})
     assert response.status_code == 200
-    assert "wasn't able to complete" in response.json()["reply"]["content"]
+    reply = response.json()["reply"]["content"]
+    assert "technical problem" in reply and "rephrase" not in reply

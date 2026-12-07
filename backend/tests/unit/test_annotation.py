@@ -97,7 +97,7 @@ def test_completed_live_run_enters_the_queue(db):
     svc.complete_conversation(conv)
     queued = service.list_cases(db)["cases"]
     assert [c["conversation_id"] for c in queued] == [conv] and queued[0]["review_status"] == "not_started"
-    assert queued[0]["title"] == "Completed run: Account inquiry"  # a readable name, not the scenario ID
+    assert queued[0]["title"] == "Completed conversation: Account inquiry"  # a readable name, not the scenario ID
 
 
 def test_draft_save_reload_and_edit_keep_the_transcript_and_trace_unchanged(db):

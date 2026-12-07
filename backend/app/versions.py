@@ -15,8 +15,9 @@ AGENT_ID = "agent1-banking-assistant"
 # The illustrative pre-production dataset holds a baseline (1.0) and this release (1.1); see D-098.
 AGENT_VERSION = "assistant-1.1"
 # System prompt in backend/app/agents/prompt.py. 1.1: the model no longer restates a proposal the harness
-# already shows from the database, so payment details appear once (D-112).
-PROMPT_VERSION = "prompt-1.1"
+# already shows from the database, so payment details appear once (D-112). 1.2: the model's short line before
+# those details no longer points "above" them; they appear right after it (D-117).
+PROMPT_VERSION = "prompt-1.2"
 # Tool set offered to the model. 1.1: list_accounts also lists credit cards (D-070).
 TOOLSET_VERSION = "tools-1.1"
 # Money-movement consent policy. 1.1: the harness always shows the exact details before approval (D-067).

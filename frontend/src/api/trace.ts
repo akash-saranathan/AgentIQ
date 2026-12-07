@@ -9,6 +9,10 @@ export interface ConversationListItem {
   model_id: string;
   created_at: string;
   message_count: number;
+  /** Time of the newest message; null only for a conversation with no messages. */
+  last_message_at: string | null;
+  /** The customer's first message (up to 120 characters); null when the customer never wrote anything. */
+  first_customer_message: string | null;
   event_count: number;
 }
 
@@ -69,8 +73,13 @@ async function getJson<T>(path: string): Promise<T> {
   return body as T;
 }
 
-export async function listConversations(): Promise<ConversationListItem[]> {
-  const body = await getJson<{ conversations: ConversationListItem[] }>("/api/conversations");
+/** Newest first. source "chat" keeps only Banking Agent chats (the Tab 1 history); no source lists everything. */
+export async function listConversations(options: { source?: "chat"; limit?: number } = {}): Promise<ConversationListItem[]> {
+  const query = new URLSearchParams();
+  if (options.source) query.set("source", options.source);
+  if (options.limit) query.set("limit", String(options.limit));
+  const suffix = query.toString();
+  const body = await getJson<{ conversations: ConversationListItem[] }>(`/api/conversations${suffix ? `?${suffix}` : ""}`);
   return body.conversations;
 }
 

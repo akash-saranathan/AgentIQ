@@ -78,7 +78,7 @@ Created by `create_snapshot()` in `backend/app/domain/fixtures.py`, once per con
 | `turn_id`, `parent_id` | Group the events of one turn; a `tool_finished` points at its `tool_started` |
 | `input_json`, `output_json` | What went in and came out. `conversation_started` output records the prompt version (for example `prompt-1.1`) |
 | `state_before_json`, `state_after_json` | Balances, card dues, movements and disputes before and after a change |
-| `duration_ms`, `error_code` | Timing; codes such as `INSUFFICIENT_FUNDS`, `ACTION_EXPIRED`, `UNKNOWN_TOOL`, `TOOL_ERROR`, `PROVIDER_RATE_LIMITED` |
+| `duration_ms`, `error_code` | Timing; codes such as `INSUFFICIENT_FUNDS`, `ACTION_EXPIRED`, `UNKNOWN_TOOL`, `TOOL_ERROR`, and for a failed model call `PROVIDER_TIMEOUT`, `PROVIDER_UNAVAILABLE`, `PROVIDER_RATE_LIMITED`, `PROVIDER_INVALID_REQUEST`, `PROVIDER_AUTH_FAILED`, `PROVIDER_INVALID_OUTPUT` (a failed `model_response` also stores the provider's `http_status` and `provider_status`, never its message) |
 
 Redaction before storage: keys named like `api_key`, `secret`, `token`, `password`, `authorization` or `credential` become `[REDACTED]`; fields named like `reasoning` or `thought` are dropped; a standalone run of 9–19 digits is masked to `****` and its last four digits; strings over 500 characters are cut.
 
