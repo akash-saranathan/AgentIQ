@@ -101,8 +101,8 @@ def case(conversation_id: str, request: Request, reveal: bool = False) -> dict[s
                 "verdict": latest[0]["verdict"],
                 "critical_failure": latest[0]["critical_failure"],
                 "judge_mode": latest[0]["judge_mode"],
-                "metrics": [{"metric_key": m["metric_key"], "status": m["status"], "reason": m["reason"]}
-                            for m in latest[0]["metrics"]],
+                "metrics": [{"metric_key": m["metric_key"], "status": m["status"], "score": m["score"],
+                             "reason": m["reason"]} for m in latest[0]["metrics"]],
             }
         return body
     except (ConversationNotFound, service.ReviewNotFound) as exc:

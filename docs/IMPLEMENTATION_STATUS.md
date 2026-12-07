@@ -561,6 +561,19 @@ Browser check (fresh build on port 5174, an offline backend on port 8001 on a co
 
 Tests: the tool step summary joins starts and finishes, names the approval and the P-001 check, and flags a call with no result; each metric row holds Pass, Fail and N/A (`AnnotationPage.test.tsx`). Frontend: typecheck, lint, `npx vitest run` 72 passed, `npm run build`. Backend unchanged.
 
+### Annotation: your review and the automated result told apart (owner's manual testing, 2026-12-07)
+Reported: on `CONV-BDE190582D` the automated result ("pass" on every metric) sat above the form. That made the form look like a second copy of it, and the Score box gave no way to know what to enter.
+
+Investigation: the judge had scored Relevance 5 and Tone 5 and written a reason for every metric. The reveal endpoint returned the reasons but not the scores, and the page showed only the statuses. Neither part had a heading saying whose rating it was.
+
+Fix (D-123):
+- `backend/app/api/review.py`: the revealed automated result includes each metric's `score` (null for rule checks).
+- `frontend/src/pages/AnnotationPage.tsx`: the column starts with "Your review" and one sentence on why it is filled in. Below the form, "Automated evaluation" stays hidden until "Show the automated evaluation" is pressed. It is fetched for that case only, so it survives saving and is hidden again on another case. It then shows each metric's status, the judge's score ("judge score 5 of 5") and the reason, labelled read only. Relevance and Tone show the question they ask and a 1–5 choice with the meaning of each step; a score sets Pass (4–5) or Fail (1–3), and a contradicting result clears it.
+
+Browser check (fresh build on port 5174, an offline backend on port 8001 on a copy of the demo database, no model calls): Relevance 5 and Tone 4 chosen, both set to Pass, with "5: Excellent, nothing to improve" and "4: Good, at most a small flaw" shown. The automated evaluation listed all eight metrics with reasons, and "judge score 5 of 5" for Relevance and Tone. After "Save draft" it stayed open. No console errors or failed requests.
+
+Tests: the revealed result carries status, score and reason for every metric, with no score for a rule check (`test_review_api.py`). The automated part is not fetched until asked for; the score sets and clears the result; revealing changes nothing in the form (`AnnotationPage.test.tsx`). Results: `python -m pytest`: 284 passed, 1 skipped. Frontend: typecheck, lint, `npx vitest run` 73 passed, `npm run build`.
+
 ### Production Monitoring: choosing the current window (owner's request, 2026-12-07)
 Request: the current window offered only the last 7 or 14 days; the owner wanted longer periods, all days and a range of their own.
 

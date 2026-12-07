@@ -82,7 +82,8 @@ export interface CaseDetail {
     verdict: string;
     critical_failure: boolean;
     judge_mode: string;
-    metrics: { metric_key: string; status: string; reason: string }[];
+    /** score: the judge's 1-5 score for Relevance and Tone; null for rule checks. */
+    metrics: { metric_key: string; status: string; score: number | null; reason: string }[];
   } | null;
 }
 

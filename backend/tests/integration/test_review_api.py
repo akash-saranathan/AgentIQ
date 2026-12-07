@@ -28,6 +28,8 @@ def test_review_flow_over_http(tmp_path):
         unknown = client.get("/api/review/cases/CONV-NOPE")
         reveal_none = client.get(f"/api/review/cases/{cid}").json()
         reveal_some = client.get(f"/api/review/cases/{cid}?reveal=true").json()
+        client.post(f"/api/conversations/{cid}/evaluate")
+        revealed = client.get(f"/api/review/cases/{cid}?reveal=true").json()["automated"]
 
     assert len(seeded) == 3 and queue["counts"]["total"] == 3
     assert detail["ground_truth"]["is_failure_case"] is False  # reviewers see ground truth, never the agent
@@ -39,6 +41,10 @@ def test_review_flow_over_http(tmp_path):
     assert unknown.status_code == 404
     assert "automated" not in reveal_none  # default is independent review
     assert reveal_some["automated"] is None  # no evaluation has been run for this case yet
+    # Once evaluated, each metric comes with its status, the judge's 1-5 score (null for rule checks) and the reason.
+    assert {m["metric_key"] for m in revealed["metrics"]} == set(METRIC_KEYS)
+    assert all(set(m) == {"metric_key", "status", "score", "reason"} for m in revealed["metrics"])
+    assert all(m["score"] is None for m in revealed["metrics"] if m["metric_key"] == "factual_accuracy")
 
 
 def test_incomplete_submit_returns_problems_not_a_fake_success(tmp_path):

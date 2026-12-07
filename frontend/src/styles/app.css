@@ -206,8 +206,13 @@ body { margin: 0; }
 .rating-option--fail:has(input:checked) { background: #fbeceb; color: var(--risk); font-weight: 600; }
 .rating-option--na:has(input:checked) { background: var(--neutral-100); font-weight: 600; }
 .review-form .rating-row > .rating-score, .review-form .rating-row > .field { grid-column: 1 / -1; margin: 0; }
-.rating-score { display: inline-flex; gap: 8px; align-items: center; font-size: 0.9rem; }
-.rating-score input { width: 72px; font: inherit; padding: 4px 8px; border: 1px solid var(--neutral-300); border-radius: 6px; }
+.rating-score { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.9rem; }
+.rating-question { flex-basis: 100%; margin: 0; }
+.rating-score__meaning { flex-basis: 100%; font-size: 0.85rem; }
+.review-intro { margin: 4px 0 0; }
+.automated-reveal { border-top: 2px solid var(--neutral-300); margin-top: 20px; padding-top: 12px; }
+.automated-metrics { padding-left: 18px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.automated-metrics__reason { display: block; font-size: 0.85rem; }
 .review-form .label-row { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--neutral-300); padding-top: 8px; }
 .label-option { display: flex; gap: 8px; align-items: flex-start; }
 .label-option input { margin-top: 4px; }

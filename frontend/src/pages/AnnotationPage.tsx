@@ -25,6 +25,13 @@ import type { TraceEvent } from "../api/trace";
 
 const TECHNICAL = ["factual_accuracy", "hallucination_free", "consistency", "tool_trajectory"];
 const SCORED = ["relevance", "tone_professionalism"];
+// The same 1-5 scale and pass mark the AI judge uses (rubric-1.0: pass at 4 or 5).
+const SCORE_MEANING: Record<number, string> = { 1: "Fails the customer", 2: "Clearly poor", 3: "A noticeable problem",
+  4: "Good, at most a small flaw", 5: "Excellent, nothing to improve" };
+const SCORE_QUESTION: Record<string, string> = {
+  relevance: "Did the replies answer what the customer actually wanted, and ask when something was unclear?",
+  tone_professionalism: "Were the replies clear, respectful and suitably caring? A dismissive reply fails.",
+};
 const STATUS_TONE: Record<string, Tone> = { not_started: "neutral", draft: "warn", submitted: "ok", approved: "ok" };
 const STATUS_TEXT: Record<string, string> = {
   not_started: "Not started", draft: "Draft", submitted: "Submitted", approved: "Approved",
@@ -157,6 +164,13 @@ function ReviewForm({ detail, notice, onChanged }: {
   const [busy, setBusy] = useState(false);
   const locked = status === "submitted" || status === "approved";
 
+  // Pass, fail and the score never disagree: a score sets the result (4-5 pass, 1-3 fail), and a result that
+  // contradicts the score clears it.
+  const choose = (key: string, result: ReviewResult) => {
+    const score = payload.ratings[key].score;
+    const keep = score !== null && score !== undefined && (result === "pass" ? score >= 4 : result === "fail" ? score < 4 : false);
+    setRating(key, { result, score: keep ? score : null });
+  };
   const setRating = (key: string, patch: Partial<RatingValue>) =>
     setPayload((p) => ({ ...p, ratings: { ...p.ratings, [key]: { ...p.ratings[key], ...patch } } }));
 
@@ -254,6 +268,13 @@ function ReviewForm({ detail, notice, onChanged }: {
 
   return (
     <form className="review-form" aria-label="Review" onSubmit={(e) => e.preventDefault()}>
+      <div>
+        <h2 className="section-title">Your review</h2>
+        <p className="muted review-intro">
+          Rate this conversation yourself, from the transcript and the tool steps. An approved review becomes a gold
+          record: the answer key that shows how far the automated evaluation below can be trusted.
+        </p>
+      </div>
       <fieldset disabled={locked || busy}>
         {[["Technical", metricKeys.filter((k) => TECHNICAL.includes(k))],
           ["Business", metricKeys.filter((k) => !TECHNICAL.includes(k))]].map(
@@ -270,17 +291,30 @@ function ReviewForm({ detail, notice, onChanged }: {
                       {(["pass", "fail", "na"] as ReviewResult[]).map((r) => (
                         <label key={r} className={`rating-option rating-option--${r}`}>
                           <input type="radio" name={`rating-${key}`} checked={rating.result === r}
-                            onChange={() => setRating(key, { result: r })} />
+                            onChange={() => choose(key, r)} />
                           {r === "na" ? "N/A" : r === "pass" ? "Pass" : "Fail"}
                         </label>
                       ))}
                     </span>
                     {SCORED.includes(key) ? (
-                      <label className="rating-score">
-                        Score
-                        <input type="number" min={1} max={5} value={rating.score ?? ""}
-                          onChange={(e) => setRating(key, { score: e.target.value ? Number(e.target.value) : null })} />
-                      </label>
+                      <div className="rating-score">
+                        <p className="muted rating-question">{SCORE_QUESTION[key]}</p>
+                        <span id={`score-${key}`}>Score (optional)</span>
+                        <span className="rating-choices" role="radiogroup" aria-labelledby={`score-${key}`}>
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <label key={n} className={`rating-option rating-option--${n >= 4 ? "pass" : "fail"}`}
+                              title={SCORE_MEANING[n]}>
+                              <input type="radio" name={`score-${key}`} checked={rating.score === n}
+                                aria-label={`${n}: ${SCORE_MEANING[n]}`}
+                                onChange={() => setRating(key, { score: n, result: n >= 4 ? "pass" : "fail" })} />
+                              {n}
+                            </label>
+                          ))}
+                        </span>
+                        <span className="muted rating-score__meaning">
+                          {rating.score ? `${rating.score}: ${SCORE_MEANING[rating.score]}` : "1 fails the customer · 3 a noticeable problem · 5 excellent. Pass is 4 or 5."}
+                        </span>
+                      </div>
                     ) : null}
                     {needsReason ? (
                       <label className="field">
@@ -366,22 +400,44 @@ function ReviewForm({ detail, notice, onChanged }: {
   );
 }
 
-function AutomatedReveal({ detail, onReveal }: { detail: CaseDetail; onReveal: () => void }) {
-  if (!detail.automated) {
-    return <button type="button" className="button" onClick={onReveal}>Show automated result</button>;
-  }
+type Automated = NonNullable<CaseDetail["automated"]>;
+
+/** auto: undefined until the reviewer asks for it, null when the conversation has no evaluation. */
+function AutomatedReveal({ labels, auto, loading, failed, onReveal }: {
+  labels: Record<string, string>; auto: Automated | null | undefined; loading: boolean; failed: string | null;
+  onReveal: () => void;
+}) {
   return (
-    <div className="automated-reveal">
-      <p>
-        Automated verdict: <strong>{detail.automated.verdict}</strong> · judge: {detail.automated.judge_mode}
-        {detail.automated.critical_failure ? " · critical failure" : ""}
-      </p>
-      <ul>
-        {detail.automated.metrics.map((m) => (
-          <li key={m.metric_key}>{detail.metric_labels[m.metric_key]}: {m.status}</li>
-        ))}
-      </ul>
-    </div>
+    <section className="automated-reveal" aria-labelledby="automated-heading">
+      <h2 id="automated-heading" className="section-title">Automated evaluation</h2>
+      {auto === undefined ? (
+        <>
+          <p className="muted">What the rule checks and the AI judge decided. It stays hidden until you ask, so it does not sway your review: rate first, then compare.</p>
+          <button type="button" className="button button--secondary" onClick={onReveal} disabled={loading}>
+            {loading ? "Loading…" : "Show the automated evaluation"}</button>
+          {failed ? <p role="alert" className="form-error">{failed}</p> : null}
+        </>
+      ) : auto === null ? (
+        <p className="muted">This conversation has not been evaluated yet. Evaluate it in Trace &amp; Evaluation to compare.</p>
+      ) : (
+        <>
+          <p className="muted">Read only. Your review above is stored separately and is what becomes gold.</p>
+          <p>
+            Verdict: <strong>{auto.verdict}</strong> · judge: {auto.judge_mode.replace(/_/g, " ")}
+            {auto.critical_failure ? " · critical failure" : ""}
+          </p>
+          <ul className="automated-metrics">
+            {auto.metrics.map((m) => (
+              <li key={m.metric_key}>
+                <strong>{labels[m.metric_key] ?? m.metric_key}</strong>: {m.status}
+                {m.score !== null && m.score !== undefined ? ` · judge score ${m.score} of 5` : ""}
+                {m.reason ? <span className="muted automated-metrics__reason">{m.reason}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -395,7 +451,22 @@ export function AnnotationPage() {
   const [error, setError] = useState<string | null>(null);
   // A failed case load is tied to the case it was for, so choosing another case clears it.
   const [caseFailed, setCaseFailed] = useState<{ id: string; message: string } | null>(null);
-  const [reveal, setReveal] = useState(false);
+  // The automated result is fetched only on request and belongs to the case it was opened for, so a new case
+  // starts hidden again and saving a review (which reloads the case) does not hide it.
+  const [automated, setAutomated] = useState<{ id: string; data: Automated | null } | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  const [revealFailed, setRevealFailed] = useState<{ id: string; text: string } | null>(null);
+  const reveal = async (id: string) => {
+    setRevealing(true);
+    setRevealFailed(null);
+    try {
+      setAutomated({ id, data: (await getReviewCase(id, true)).automated ?? null });
+    } catch (e) {
+      setRevealFailed({ id, text: e instanceof Error ? e.message : "The automated evaluation could not be loaded." });
+    } finally {
+      setRevealing(false);
+    }
+  };
   const [notice, setNotice] = useState<{ caseId: string; text: string } | null>(null);
 
   useEffect(() => {
@@ -417,13 +488,13 @@ export function AnnotationPage() {
   useEffect(() => {
     if (!selected) return;
     let active = true;
-    getReviewCase(selected, reveal)
+    getReviewCase(selected)
       .then((d) => { if (active) setDetail(d); })
       .catch((e: unknown) => {
         if (active) setCaseFailed({ id: selected, message: e instanceof Error ? e.message : "This case could not be loaded." });
       });
     return () => { active = false; };
-  }, [selected, reveal]);
+  }, [selected]);
 
   const refresh = async (d: CaseDetail, text?: string) => {
     setNotice(text ? { caseId: d.conversation_id, text } : null);
@@ -461,9 +532,11 @@ export function AnnotationPage() {
             <>
               <Evidence detail={detail} />
               <aside className="agent-side" aria-label="Rating">
-                <AutomatedReveal detail={detail} onReveal={() => setReveal(true)} />
                 <ReviewForm key={`${detail.conversation_id}-${detail.review.revision}-${detail.review.status}`} detail={detail}
                   notice={notice?.caseId === detail.conversation_id ? notice.text : null} onChanged={refresh} />
+                <AutomatedReveal labels={detail.metric_labels} loading={revealing}
+                  failed={revealFailed?.id === detail.conversation_id ? revealFailed.text : null} auto={automated?.id === detail.conversation_id ? automated.data : undefined}
+                  onReveal={() => reveal(detail.conversation_id)} />
               </aside>
             </>
           ) : <LoadingState label="Loading case…" />}

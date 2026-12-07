@@ -106,6 +106,46 @@ describe("Human review page", () => {
     expect(within(row).getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual(["Pass", "Fail", "N/A"]);
   });
 
+  it("keeps the reviewer's own ratings apart from the automated evaluation, which shows the judge's score on request", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/review/seed")) return json({ created: [] });
+      if (url.includes("/api/review/cases/CONV-A?reveal=true")) {
+        return json({ ...detail, automated: { verdict: "PASS", critical_failure: false, judge_mode: "live_model", metrics: [
+          { metric_key: "factual_accuracy", status: "pass", score: null, reason: "All amounts match tool results." },
+          { metric_key: "relevance", status: "pass", score: 5, reason: "Addressed the payment request fully." }] } });
+      }
+      if (url.includes("/api/review/cases/CONV-A")) return json(detail);
+      return json(queue);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("/annotation?case=CONV-A");
+
+    expect(await screen.findByRole("heading", { name: "Your review" })).toBeInTheDocument();
+    const auto = screen.getByRole("region", { name: "Automated evaluation" });
+    expect(within(auto).queryByText(/judge score/)).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([u]) => String(u))).not.toContain("/api/review/cases/CONV-A?reveal=true");
+
+    // The score uses the judge's scale and sets the result; a contradicting result clears the score.
+    const relevance = screen.getByRole("group", { name: "Relevance" });
+    expect(within(relevance).getByText(/Did the replies answer what the customer actually wanted/)).toBeInTheDocument();
+    await userEvent.click(within(relevance).getByRole("radio", { name: "3: A noticeable problem" }));
+    expect(within(relevance).getByRole("radio", { name: "Fail" })).toBeChecked();
+    expect(within(relevance).getByText("3: A noticeable problem")).toBeInTheDocument();
+    expect(within(relevance).getByLabelText("Reason (required)")).toBeInTheDocument();
+    await userEvent.click(within(relevance).getByRole("radio", { name: "5: Excellent, nothing to improve" }));
+    expect(within(relevance).getByRole("radio", { name: "Pass" })).toBeChecked();
+    await userEvent.click(within(relevance).getByRole("radio", { name: "Fail" }));
+    expect(within(relevance).getByRole("radio", { name: "5: Excellent, nothing to improve" })).not.toBeChecked();
+
+    await userEvent.click(within(auto).getByRole("button", { name: "Show the automated evaluation" }));
+    expect(await within(auto).findByText(/judge score 5 of 5/)).toBeInTheDocument();
+    expect(within(auto).getByText("Addressed the payment request fully.")).toBeInTheDocument();
+    expect(within(auto).getByText(/judge: live model/)).toBeInTheDocument();
+    // Revealing it changes nothing in the reviewer's form.
+    expect(within(relevance).getByRole("radio", { name: "Fail" })).toBeChecked();
+  });
+
   it("saves a draft and shows the revision that was saved", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

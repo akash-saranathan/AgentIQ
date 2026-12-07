@@ -58,6 +58,12 @@ This file is the single place to see what is done and what is not. Every piece o
   - [x] One line per tool call with its result; the approval and the P-001 check named in words
   - [x] Tests; browser check on a copy of the demo database
   - [ ] Pull request (branch `annotation-form-layout`, committed locally; waiting for the owner's go-ahead)
+- [ ] Annotation: the automated result and the reviewer's form were not told apart, and the score gave no guidance (owner's manual testing 2026-12-07). The judge scored `CONV-BDE190582D` 5 and 5 with reasons, but the page showed only "pass"
+  - [x] Automated result labelled as such, below the form, with each metric's judge score and reason (D-123)
+  - [x] The reviewer's form headed "Your review", saying why it is filled in
+  - [x] Score chosen from 1 to 5 with what each step means; it sets Pass (4–5) or Fail (1–3), so the two cannot disagree
+  - [x] Tests; browser check on a copy of the demo database
+  - [ ] Pull request (same branch `annotation-form-layout`, committed locally; waiting for the owner's go-ahead)
 - [ ] Owner: manual testing of the BUG-001, BUG-002 and BUG-003 fixes (restart the backend first; the frontend dev server picks up its changes by itself)
 - [ ] Browser test suite (offline Playwright) after the BUG-002 change: not run yet, because it uses the servers on ports 5173 and 8000
 
