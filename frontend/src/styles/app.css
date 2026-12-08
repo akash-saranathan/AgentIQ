@@ -703,3 +703,75 @@ body { margin: 0; }
 .live-result { border-top: 3px solid var(--blue-600); }
 .live-result p { margin: 6px 0; }
 .eval-actions--top { margin: 0 0 12px; }
+
+/* Chat layout for completed conversations (Tab 2) and the review transcript (Tab 3): customer on the right,
+   assistant on the left. Each message sits in its own row so the side never depends on the parent's layout. */
+.turn-row { display: flex; }
+.turn-row--end { justify-content: flex-end; }
+.turn-row--start { justify-content: flex-start; }
+.turn-row > .turn-msg { max-width: 75%; }
+.review-message { display: flex; flex-direction: column; max-width: 75%; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--neutral-300); background: var(--white); }
+.review-message--customer { align-self: flex-end; background: var(--blue-100); }
+.review-message--agent { align-self: flex-start; }
+.review-message__who { font-size: 0.78rem; font-weight: 600; color: var(--neutral-700); }
+
+/* Tab 3 review: the page stays on screen; the queue, the transcript and the rating each scroll on their own. */
+.agent-page > .review-layout { flex: 1; min-height: 0; align-items: stretch; }
+.agent-page > .review-layout > * { min-height: 0; overflow-y: auto; }
+@media (max-width: 1100px) { .agent-page > .review-layout > * { overflow: visible; } }
+
+/* Scroll bars stay hidden until the cursor is over that pane, then appear for it only. */
+.workspace, .transcript, .agent-setup, .agent-side, .live-side, .conv-browser, .agent-page > .review-layout > * {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.workspace::-webkit-scrollbar, .transcript::-webkit-scrollbar, .agent-setup::-webkit-scrollbar,
+.agent-side::-webkit-scrollbar, .live-side::-webkit-scrollbar, .conv-browser::-webkit-scrollbar,
+.agent-page > .review-layout > *::-webkit-scrollbar { width: 8px; background: transparent; }
+.workspace::-webkit-scrollbar-thumb, .transcript::-webkit-scrollbar-thumb, .agent-setup::-webkit-scrollbar-thumb,
+.agent-side::-webkit-scrollbar-thumb, .live-side::-webkit-scrollbar-thumb, .conv-browser::-webkit-scrollbar-thumb,
+.agent-page > .review-layout > *::-webkit-scrollbar-thumb { background: transparent; border-radius: 4px; }
+.workspace:hover, .transcript:hover, .agent-setup:hover, .agent-side:hover, .live-side:hover, .conv-browser:hover,
+.agent-page > .review-layout > *:hover { scrollbar-color: var(--neutral-700) transparent; }
+.workspace:hover::-webkit-scrollbar-thumb, .transcript:hover::-webkit-scrollbar-thumb, .agent-setup:hover::-webkit-scrollbar-thumb,
+.agent-side:hover::-webkit-scrollbar-thumb, .live-side:hover::-webkit-scrollbar-thumb, .conv-browser:hover::-webkit-scrollbar-thumb,
+.agent-page > .review-layout > *:hover::-webkit-scrollbar-thumb { background: var(--neutral-700); }
+
+/* Presenter control: a small dot at the bottom of the menu. Clicking it shows the reset button. */
+.admin-dot { display: block; width: 8px; height: 8px; min-width: 8px; margin: 12px 0 0 18px; padding: 0; border: 0;
+  border-radius: 50%; background: var(--neutral-300); cursor: pointer; }
+.admin-dot:hover, .admin-dot:focus-visible { background: var(--neutral-700); }
+
+/* Tab 1 (Banking Agent) chat: dark blue page, light blue assistant bubbles, pink customer bubbles, white text.
+   Scoped to .banking-chat so the other tabs keep their look. */
+.banking-chat .agent-chat { background: var(--navy-900); color: #ffffff; border-radius: 12px; padding: 16px; }
+.banking-chat .agent-chat .section-title, .banking-chat .agent-chat p, .banking-chat .agent-chat .muted,
+.banking-chat .agent-chat label, .banking-chat .agent-chat span { color: #ffffff; }
+.banking-chat .agent-chat .muted { color: #c9d8ee; }
+.banking-chat .transcript { background: transparent; }
+.banking-chat .chat-bubble { border: none; color: #ffffff; font-weight: 700; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
+.banking-chat .chat-bubble * { color: #ffffff; }
+.banking-chat .chat-bubble--agent1 { background: #1c2140; border: 1px solid #36407a; }
+.banking-chat .chat-bubble--customer { background: #3d1f4d; border: 1px solid #5e3577; }
+.banking-chat .chat-bubble__actor { font-size: 0.78rem; font-weight: 600; opacity: 0.9; }
+.banking-chat .chat-bubble__time { font-size: 0.72rem; opacity: 0.8; text-align: right; margin-top: 4px; }
+.banking-chat .composer input { background: #ffffff; color: var(--neutral-900); }
+.banking-chat .composer input::placeholder { color: #6b7686; }
+
+/* Tab 1: the agent activity pane can fold to a narrow strip too. */
+.agent-layout--activity-collapsed { grid-template-columns: 330px minmax(0, 1fr) 44px; }
+.agent-layout--collapsed.agent-layout--activity-collapsed { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+.agent-layout--activity-collapsed .agent-side { padding: 8px 4px; }
+.agent-layout--activity-collapsed .agent-side > :not(.pane-toggle) { display: none; }
+.agent-layout--activity-collapsed .agent-side .pane-toggle { float: none; margin: 0 auto; display: block; }
+.banking-chat .agent-chat .section-title, .banking-chat .chat-bubble__actor { font-weight: 700; }
+
+/* Tab 5 live chat uses the same theme as Tab 1; the test customer's messages take the customer colour. */
+.banking-chat .chat-bubble--agent2 { background: #3d1f4d; border: 1px solid #5e3577; font-weight: 700; }
+
+/* Status pills keep their own light background, so their text stays dark inside the dark chat. */
+.banking-chat .agent-chat .status-pill { color: var(--neutral-900); }
+.banking-chat .agent-chat .status-pill--ok { color: #1f5f34; }
+.banking-chat .agent-chat .status-pill--warn { color: #6b4a00; }
+.banking-chat .agent-chat .status-pill--risk { color: #8a1c1c; }
+.banking-chat .agent-chat .source-label { color: var(--neutral-900); background: var(--neutral-100); }

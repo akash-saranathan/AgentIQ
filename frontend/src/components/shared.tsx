@@ -77,18 +77,26 @@ export function Timeline({ items, label }: { items: TimelineItem[]; label: strin
 }
 
 /** `numbered` adds "Agent 1" or "Agent 2" beside the name, for screens where the two agents talk to each other. */
-export function ChatBubble({ actor, children, numbered = false }: {
+export function ChatBubble({ actor, children, numbered = false, label, time }: {
   actor: "customer" | "agent1" | "agent2"; children: ReactNode; numbered?: boolean;
+  /** Name shown above the message. null hides it (chat-style); undefined uses the default name. */
+  label?: string | null;
+  /** A short time shown under the message, for example "14:05". */
+  time?: string | null;
 }) {
   const names = { customer: "Customer", agent1: "Banking assistant", agent2: "Test customer" };
   const number = { customer: null, agent1: "Agent 1", agent2: "Agent 2" }[actor];
+  const name = label === undefined ? names[actor] : label;
   return (
     <div className={`chat-bubble chat-bubble--${actor}`}>
-      <div className="chat-bubble__actor">
-        {numbered && number ? <span className={`agent-tag agent-tag--${actor}`}>{number}</span> : null}
-        <span>{names[actor]}</span>
-      </div>
+      {name !== null || (numbered && number) ? (
+        <div className="chat-bubble__actor">
+          {numbered && number ? <span className={`agent-tag agent-tag--${actor}`}>{number}</span> : null}
+          {name !== null ? <span>{name}</span> : null}
+        </div>
+      ) : null}
       <div>{children}</div>
+      {time ? <div className="chat-bubble__time">{time}</div> : null}
     </div>
   );
 }

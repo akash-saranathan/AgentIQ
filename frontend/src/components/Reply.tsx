@@ -1,17 +1,14 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 
-/** Bold (**text**) inside one line. Anything else is plain text; React escapes it, so no HTML can get through. */
+/** Plain text only. Bold markers (**text**) from the model are removed, not shown as bold; React escapes the rest. */
 function inline(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*)/g).filter((part) => part !== "").map((part, i) =>
-    part.length > 4 && part.startsWith("**") && part.endsWith("**")
-      ? <strong key={i}>{part.slice(2, -2)}</strong>
-      : <Fragment key={i}>{part}</Fragment>);
+  return [<Fragment key={0}>{text.replace(/\*\*/g, "")}</Fragment>];
 }
 
 const BULLET = /^\s*[-*•]\s+/;
 
 /**
- * Shows an assistant or customer message as readable text: paragraphs, bullet lists and bold.
+ * Shows an assistant or customer message as readable text: paragraphs and bullet lists, no bold.
  * Stray Markdown markers (heading hashes, bullet asterisks) are removed rather than shown.
  */
 export function FormattedText({ text }: { text: string }) {

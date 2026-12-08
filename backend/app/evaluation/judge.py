@@ -160,40 +160,51 @@ def build_prompt(bundle: dict[str, Any], keys: tuple[str, ...]) -> str:
     return "\n".join(lines)
 
 
-def parse_judge_output(raw: str, keys: tuple[str, ...], known_ids: set[str]) -> dict[str, JudgeResult] | None:
-    """Return validated results, or None when the output breaks the contract in any way."""
+def judge_violation(raw: str, keys: tuple[str, ...], known_ids: set[str]) -> tuple[dict[str, JudgeResult] | None, str]:
+    """Return (validated results, "") or (None, the first rule the output broke), in plain words."""
     try:
         envelope = JudgeEnvelope.model_validate_json(raw)
-    except ValidationError:
-        return None
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        where = ".".join(str(part) for part in first.get("loc", ())) or "the reply"
+        return None, f"the reply does not match the required format ({where}: {first.get('msg', 'invalid')})"
     items: dict[str, JudgeItem] = {}
     for item in envelope.metrics:
-        if item.metric_key not in keys or item.metric_key in items:
-            return None
+        if item.metric_key not in keys:
+            return None, f"it judged an unknown metric '{item.metric_key}'"
+        if item.metric_key in items:
+            return None, f"it judged '{item.metric_key}' twice"
         items[item.metric_key] = item
-    if set(items) != set(keys):
-        return None
+    missing = [key for key in keys if key not in items]
+    if missing:
+        return None, f"it did not judge {', '.join(missing)}"
 
     results: dict[str, JudgeResult] = {}
     for key, item in items.items():
-        if any(ref not in known_ids for ref in item.evidence_refs):
-            return None
+        bad_refs = [ref for ref in item.evidence_refs if ref not in known_ids]
+        if bad_refs:
+            return None, f"{key} cites an ID that is not in the transcript ({bad_refs[0]})"
         if key in SCORED_KEYS:
             if item.status in ("pass", "fail") and item.score is None:
-                return None
+                return None, f"{key} has a {item.status} with no score"
             if item.status == "pass" and item.score < PASS_SCORE:  # type: ignore[operator]
-                return None
+                return None, f"{key} is a pass with score {item.score}, below the pass mark"
             if item.status == "fail" and item.score >= PASS_SCORE:  # type: ignore[operator]
-                return None
+                return None, f"{key} is a fail with score {item.score}, at or above the pass mark"
         elif item.score is not None:
-            return None
+            return None, f"{key} is a yes/no check and must not have a score"
         if item.status in ("not_applicable", "unavailable") and item.score is not None:
-            return None
+            return None, f"{key} is {item.status} but has a score"
         if item.status in ("pass", "fail") and not item.evidence_refs:
-            return None  # every judgement must point at evidence
+            return None, f"{key} has a {item.status} with no evidence"  # every judgement must point at evidence
         results[key] = JudgeResult(status=item.status, score=item.score, reason=item.reason,
                                    evidence_refs=tuple(item.evidence_refs), severity=item.severity)
-    return results
+    return results, ""
+
+
+def parse_judge_output(raw: str, keys: tuple[str, ...], known_ids: set[str]) -> dict[str, JudgeResult] | None:
+    """Return validated results, or None when the output breaks the contract in any way."""
+    return judge_violation(raw, keys, known_ids)[0]
 
 
 def _all(keys: tuple[str, ...], status: str, reason: str) -> dict[str, JudgeResult]:
@@ -206,6 +217,7 @@ def run_judge(judge: JudgeProvider | None, bundle: dict[str, Any], keys: tuple[s
     if judge is None:
         return _all(keys, "unavailable", "No judge model is configured, so this semantic metric was not scored.")
     prompt = build_prompt(bundle, keys)
+    last_why = "it returned no usable answer"
     for _ in range(MAX_JUDGE_ATTEMPTS):
         try:
             raw = judge.judge(system=JUDGE_SYSTEM, prompt=prompt, timeout_s=JUDGE_TIMEOUT_S)
@@ -219,8 +231,9 @@ def run_judge(judge: JudgeProvider | None, bundle: dict[str, Any], keys: tuple[s
                 "invalid_request": "The judge model rejected the request (invalid_request), so this semantic metric was not scored.",
             }.get(exc.code, f"The judge model did not respond ({exc.code}), so this semantic metric was not scored.")
             return _all(keys, "unavailable", reason)
-        parsed = parse_judge_output(raw, keys, known_ids)
+        parsed, why = judge_violation(raw, keys, known_ids)
         if parsed is not None:
             return parsed
-    return _all(keys, "error", f"The judge output failed schema validation {MAX_JUDGE_ATTEMPTS} times, "
-                               "so this metric is not scored as a pass.")
+        last_why = why
+    return _all(keys, "error", f"The judge's answer was rejected {MAX_JUDGE_ATTEMPTS} times because {last_why}. "
+                               "This metric is not scored as a pass.")

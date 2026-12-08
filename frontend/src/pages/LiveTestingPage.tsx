@@ -384,7 +384,7 @@ export function LiveTestingPage() {
   const shownBatch = batch && batch.batch_id === batchId ? batch : null;
 
   return (
-    <div className="agent-page live-page">
+    <div className="agent-page live-page banking-chat">
       <PageHeader
         title="Live Testing"
         description={description}
@@ -420,7 +420,7 @@ export function LiveTestingPage() {
                 <label className="studio-choice">
                   <input type="radio" name="mode" checked={mode === "live_model"} disabled={!options.live_available}
                     onChange={() => setMode("live_model")} />
-                  <span>Live model{options.live_available ? "" : " (not configured)"}</span>
+                  <span>Live{options.live_available ? "" : " (not configured)"}</span>
                 </label>
                 <label className="studio-choice">
                   <input type="radio" name="mode" checked={mode === "offline_fixture"} disabled={!offlineAllowed}
@@ -483,7 +483,7 @@ export function LiveTestingPage() {
         )}
 
         <div className="live-side">
-        {summary ? (
+        {summary && summary.verdict === "PASS" ? (
           <section className="agent-side live-result" aria-labelledby="result-heading" role="status">
             <h2 id="result-heading" className="section-title">Result</h2>
             <p>

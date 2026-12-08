@@ -10,7 +10,7 @@ import {
   type ScenarioSummary,
   type SendResult,
 } from "../api/conversations";
-import { ChatBubble, EmptyState, ErrorState, LoadingState, SourceLabel, StatusPill, Timeline } from "../components/shared";
+import { ChatBubble, EmptyState, ErrorState, LoadingState, StatusPill, Timeline } from "../components/shared";
 import { FormattedText, RevealText, TypingDots } from "../components/Reply";
 import { Link, useSearchParams } from "react-router-dom";
 import { fetchHealth, type HealthResponse } from "../api/health";
@@ -28,6 +28,36 @@ const HISTORY_LIMIT = 20;
 // was left). It is polled instead of letting the customer send again; a turn takes at most about 90 s.
 const REPLY_POLL_MS = 2500;
 const REPLY_WAIT_MS = 100_000;
+
+/** Common typing mistakes for banking chat, fixed when the user presses space after the word. */
+const TYPO_FIXES: Record<string, string> = {
+  teh: "the", recieve: "receive", recieved: "received", balnce: "balance", balanse: "balance", acount: "account",
+  accont: "account", transfr: "transfer", trasnfer: "transfer", paymnet: "payment", payemnt: "payment",
+  dispue: "dispute", chekc: "check", cheque: "cheque", statment: "statement", statemnt: "statement", adress: "address",
+  plese: "please", thnaks: "thanks", thankx: "thanks", becuase: "because", definately: "definitely",
+  seperate: "separate", occured: "occurred", tommorow: "tomorrow", goverment: "government", reciept: "receipt",
+  mesage: "message", mony: "money", cancle: "cancel", confrim: "confirm", aproved: "approved", crdit: "credit",
+  dedit: "debit", witdraw: "withdraw", withdrwa: "withdraw", transction: "transaction", transacton: "transaction",
+  detials: "details", wich: "which", hte: "the", taht: "that", youre: "you're", dont: "don't", cant: "can't",
+};
+
+/** When a space is typed after a known typo, the typo is replaced; the rest of the text is left alone. */
+function correctTypos(value: string): string {
+  const match = /(\S+) $/.exec(value);
+  if (!match) return value;
+  const word = match[1];
+  const fix = TYPO_FIXES[word.toLowerCase()];
+  if (!fix) return value;
+  const cased = word[0] === word[0].toUpperCase() && word[0] !== word[0].toLowerCase() ? fix[0].toUpperCase() + fix.slice(1) : fix;
+  return value.slice(0, value.length - match[0].length) + cased + " ";
+}
+
+/** The time of day a message was sent, for example "14:05". Empty when the time is not known. */
+function clock(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
 function readStoredId(): string | null {
   try {
@@ -77,7 +107,10 @@ export function BankingAgentPage() {
   // The assistant message that arrived with the latest send: shown word by word. Older messages appear at once.
   const [revealSeq, setRevealSeq] = useState<number | null>(null);
   // The scenario and history panel can be folded away to give the chat more room.
-  const [setupOpen, setSetupOpen] = useState(true);
+  // The scenario panel starts collapsed so the chat has the room; the arrow opens it.
+  const [setupOpen, setSetupOpen] = useState(false);
+  // The activity pane starts collapsed; it opens by itself when an approval is waiting, so nothing is missed.
+  const [activityOpen, setActivityOpen] = useState(false);
   // The conversation shown now, and a counter so a late response for an earlier choice is ignored.
   const shownId = useRef<string | null>(null);
   const loadToken = useRef(0);
@@ -155,11 +188,18 @@ export function BankingAgentPage() {
       });
   }, []);
 
-  // Keep the newest message in view by scrolling the transcript box only; the page itself never jumps.
+  // Keep the newest message in view by scrolling the transcript box only; the page itself never jumps. The box is
+  // pinned to the bottom whenever its content changes, including each word of a reply as it is revealed.
+  const hasTranscript = Boolean(conversation);
   useEffect(() => {
     const box = transcriptRef.current;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, [conversation?.messages.length, sending]);
+    if (!box) return;
+    const pin = () => { box.scrollTop = box.scrollHeight; };
+    pin();
+    const observer = new MutationObserver(pin);
+    observer.observe(box, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [hasTranscript]);
 
   const errorFrom = (error: unknown, fallbackTitle: string): Notice => {
     if (error instanceof ApiError) return { kind: "error", title: fallbackTitle, detail: error.message };
@@ -258,22 +298,18 @@ export function BankingAgentPage() {
   }, [awaitingReply, conversation]);
 
   const pending = conversation?.pending_action ?? null;
+  // An approval waiting always shows the activity pane, whatever the user last chose.
+  const activityShown = activityOpen || pending !== null;
   const locked = busy || restoring || awaitingReply;
 
   return (
-    <div className="agent-page">
+    <div className="agent-page banking-chat">
       <PageHeader
         title="Banking Agent"
         description="Chat with Agent 1 as a simulated customer. Account facts come from deterministic tools; money moves only after you approve."
-        meta={
-          <>
-            {conversation ? <SourceLabel>{`Mode: ${conversation.runtime_mode.replace("_", " ")}`}</SourceLabel>
-              : model ? <SourceLabel>{model.configured ? `Live model: ${model.model}` : "Live model: not configured"}</SourceLabel> : null}
-          </>
-        }
       />
 
-      <div className={`agent-layout${setupOpen ? "" : " agent-layout--collapsed"}`}>
+      <div className={`agent-layout${setupOpen ? "" : " agent-layout--collapsed"}${activityShown ? "" : " agent-layout--activity-collapsed"}`}>
         <section className="agent-setup" aria-labelledby="setup-heading">
           <button type="button" className="pane-toggle" aria-expanded={setupOpen}
             aria-label={setupOpen ? "Hide scenario panel" : "Show scenario panel"}
@@ -300,7 +336,7 @@ export function BankingAgentPage() {
                 {conversation ? "New conversation" : "Start conversation"}
               </button>
               {model?.configured === false ? (
-                <p className="muted">Chat needs a live model. The other tabs work without one.</p>
+                <p className="muted">The assistant is not available right now. The other tabs still work.</p>
               ) : null}
               {conversation ? (
                 <p className="muted">
@@ -353,28 +389,28 @@ export function BankingAgentPage() {
             <LoadingState label="Loading the conversation…" />
           ) : !conversation ? (
             model?.configured === false ? (
-              <EmptyState title="No live model configured">
-                <p>The assistant cannot reply without a model. Add the key to <code>.env</code> as described in the README, then restart the API.</p>
+              <EmptyState title="The assistant is not available">
+                <p>It cannot reply right now. Ask the project team to restart the service, then reload this page.</p>
               </EmptyState>
             ) : (
               <EmptyState title="No conversation yet">
-                <p>Choose a scenario and start a conversation.{model?.configured ? ` Replies come from the live model (${model.model}).` : ""}</p>
+                <p>Choose a scenario and start a conversation.</p>
               </EmptyState>
             )
           ) : (
             <div ref={transcriptRef} className="transcript" role="log" aria-live="polite" aria-label="Transcript">
               {conversation.messages.map((m) => (
                 m.actor === "customer" ? (
-                  <ChatBubble key={m.seq} actor="customer">{m.content}</ChatBubble>
+                  <ChatBubble key={m.seq} actor="customer" label={null} time={clock(m.created_at)}>{m.content}</ChatBubble>
                 ) : (
-                  <ChatBubble key={m.seq} actor="agent1">
+                  <ChatBubble key={m.seq} actor="agent1" label="Banking agent" time={clock(m.created_at)}>
                     {m.seq === revealSeq ? <RevealText text={m.content} /> : <FormattedText text={m.content} />}
                   </ChatBubble>
                 )
               ))}
               {sending ? (
                 <>
-                  <ChatBubble actor="customer">{sending}</ChatBubble>
+                  <ChatBubble actor="customer" label={null}>{sending}</ChatBubble>
                   <div className="chat-bubble chat-bubble--agent1 chat-bubble--typing"><TypingDots /></div>
                   <p className="visually-hidden" role="status">Assistant is replying…</p>
                 </>
@@ -399,9 +435,13 @@ export function BankingAgentPage() {
                 <input
                   type="text"
                   value={draft}
+                  spellCheck
+                  autoCorrect="on"
+                  autoCapitalize="sentences"
+                  autoComplete="off"
                   maxLength={1000}
                   placeholder={pending ? "Reply yes to approve or no to cancel" : "Type a message to the assistant"}
-                  onChange={(e) => setDraft(e.target.value)}
+                  onChange={(e) => setDraft(correctTypos(e.target.value))}
                   disabled={locked}
                 />
               </label>
@@ -416,6 +456,11 @@ export function BankingAgentPage() {
         </section>
 
         <aside className="agent-side" aria-labelledby="activity-heading">
+          <button type="button" className="pane-toggle" aria-expanded={activityShown}
+            aria-label={activityShown ? "Hide agent activity" : "Show agent activity"}
+            onClick={() => setActivityOpen((open) => !open)}>
+            <span aria-hidden="true">{activityShown ? "›" : "‹"}</span>
+          </button>
           <h2 id="activity-heading" className="section-title">Agent activity</h2>
           {pending ? (
             <div className="proposal" role="status">

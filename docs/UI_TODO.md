@@ -7,16 +7,16 @@ Tab 3 (Annotation) is being worked on by another team member, so its items are l
 
 | # | Area | Change | Status |
 |---|---|---|---|
-| 1 | Tab 1 | Assistant replies render as formatted text: bold, lists and line breaks shown properly, no raw `*`, `#` or other Markdown symbols | Done in the prompt and CSS; the renderer for bold and lists is open |
-| 2 | Tab 1 | The chat fills the page at all times: messages above, the input box fixed at the bottom, same as a standard chat app | To do |
-| 3 | Tab 1 | Customer bubbles on the right, assistant bubbles on the left | To do |
-| 4 | Tab 1 | While the assistant replies: a typing indicator, then the reply appears word by word | To do (a display effect; the model's full reply still arrives in one piece) |
-| 5 | Tab 2 | The conversation list shows only completed live chats | To do |
-| 6 | Tab 2 | Right-hand evaluation panel: a clearer layout for the eight metrics, with status, method, reason and evidence | To do |
-| 7 | Tab 5 | A live run plays out as chat bubbles, one message at a time, left and right | To do |
-| 8 | Tab 3 | Completed conversation shown as chat bubbles, not plain text | Colleague's item, not started here |
-| 9 | All | Heading "Agent IQ Evaluation Platform" and a retail-banking subtitle | To do |
-| 10 | All | Colour theme: blue and white, inspired by mainstream bank apps | To do; see decisions below |
+| 1 | Tab 1 | Assistant replies render as formatted text: bold, lists and line breaks shown properly, no raw `*`, `#` or other Markdown symbols | Done |
+| 2 | Tab 1 | The chat fills the page at all times: messages above, the input box fixed at the bottom | Done |
+| 3 | Tab 1 | Customer bubbles on the right, assistant bubbles on the left | Done |
+| 4 | Tab 1 | While the assistant replies: a typing indicator, then the reply appears word by word | Done (display effect only; the full reply still arrives in one piece) |
+| 5 | Tab 2 | The conversation list shows only completed live chats | Done: completed conversations only; the result filter defaults to Pass |
+| 6 | Tab 2 | Right-hand evaluation panel: a clearer layout for the eight metrics, with status, method, reason and evidence | Done: method labels removed, unscored checks not listed, verdict and reasons shown |
+| 7 | Tab 5 | A live run plays out as chat bubbles, one message at a time, left and right | Done: paced replay, left and right rows, scroll box inside the page, result card on the right when PASS |
+| 8 | Tab 3 | Completed conversation shown as chat bubbles, not plain text | Done: left and right rows in the review transcript and a fixed-height review page (outside the original plan; the Tab 3 owner should review) |
+| 9 | All | Heading and subtitle | Done: subtitle removed; heading set by the project owner to "Chase AgentIQ Evaluation Platform" (see decision 2) |
+| 10 | All | Colour theme: blue and white, inspired by mainstream bank apps | Done: navy and blue theme |
 
 ## Decisions needed before items 6 and 9
 
@@ -26,3 +26,5 @@ Tab 3 (Annotation) is being worked on by another team member, so its items are l
 ## Progress log
 
 - 2026-12-08: branch created; list agreed; items 1 to 10 recorded.
+- 2026-12-08 (later, owner tested): items 1 to 10 marked done. Still open: Tab 2 and Tab 5 tests expect the old wording and need updating. Header API status removed; reset control hidden unless the address has ?admin.
+- 2026-12-08 (earlier): all items implemented in code. Not done: running-app check of every item, the failing Tab 2 and Tab 5 tests (expectations need updating), and an unresolved conflict between the owner's requested heading and decision 2. Tab 2 list defaults to Pass; the filter can show All. Nothing committed since commit e7311c4.

@@ -133,7 +133,7 @@ function Evidence({ detail }: { detail: CaseDetail }) {
       <ol className="review-transcript" aria-label="Transcript">
         {detail.messages.map((m) => (
           <li key={m.id} className={`review-message review-message--${m.actor}`}>
-            <span className="muted">{m.actor === "customer" ? "Customer" : "Assistant"}</span>
+            <span className="review-message__who">{m.actor === "customer" ? "Customer" : "Assistant"}</span>
             <p>{m.content}</p>
           </li>
         ))}
@@ -602,7 +602,7 @@ export function AnnotationPage() {
   };
 
   return (
-    <>
+    <div className={`annotation-page${view === "review" ? " agent-page" : ""}`}>
       <PageHeader title="Annotation & Gold" description="Rate completed conversations independently of the automated evaluation."
         meta={<SourceLabel>Cases: illustrative seeded examples plus your completed runs, each tagged with its source</SourceLabel>} />
       <nav className="view-switch" aria-label="Annotation views">
@@ -643,6 +643,6 @@ export function AnnotationPage() {
           ) : <LoadingState label="Loading case…" />}
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

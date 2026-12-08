@@ -105,9 +105,11 @@ function TurnCard({ turn, open, onToggle, highlight }: {
       </div>
 
       {turn.customer ? (
-        <div className={`turn-msg turn-msg--customer${marked(turn.customer.messageId)}`}>
-          <div className="turn-msg__actor">Customer</div>
-          <p>{turn.customer.text || <span className="muted">(empty message)</span>}</p>
+        <div className="turn-row turn-row--end">
+          <div className={`turn-msg turn-msg--customer${marked(turn.customer.messageId)}`}>
+            <div className="turn-msg__actor">Customer</div>
+            <p>{turn.customer.text || <span className="muted">(empty message)</span>}</p>
+          </div>
         </div>
       ) : null}
 
@@ -162,11 +164,13 @@ function TurnCard({ turn, open, onToggle, highlight }: {
       ))}
 
       {turn.replies.map((r) => (
-        <div key={r.event.event_id} className={`turn-msg turn-msg--agent${r.harness ? " turn-msg--harness" : ""}${marked(r.messageId)}`}>
-          <div className="turn-msg__actor">
-            {r.harness ? "Confirmation request (written by the harness, not the model)" : "Banking assistant"}
+        <div key={r.event.event_id} className="turn-row turn-row--start">
+          <div className={`turn-msg turn-msg--agent${r.harness ? " turn-msg--harness" : ""}${marked(r.messageId)}`}>
+            <div className="turn-msg__actor">
+              {r.harness ? "Confirmation request (written by the harness, not the model)" : "Banking assistant"}
+            </div>
+            <p>{r.text}</p>
           </div>
-          <p>{r.text}</p>
         </div>
       ))}
 
@@ -268,7 +272,7 @@ export function TraceEvaluationPage() {
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   // The conversation list can be folded away to give the trace more room.
   const [listOpen, setListOpen] = useState(true);
-  const [resultFilter, setResultFilter] = useState<ResultFilter>("all");
+  const [resultFilter, setResultFilter] = useState<ResultFilter>("PASS");
   const [view, setView] = useState<"turns" | "log">("turns");
   const [openTurns, setOpenTurns] = useState<Set<number>>(new Set());
   const [highlight, setHighlight] = useState<string | null>(null);

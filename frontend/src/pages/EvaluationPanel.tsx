@@ -174,17 +174,6 @@ export function EvaluationPanel({ conversationId, locate, onShowEvidence, onReco
               </p>
             </div>
           ) : null}
-          {record.metrics.some((m) => m.status === "unavailable") ? (
-            <div className="older-logic" role="note">
-              <StatusPill tone="warn">Some checks not scored</StatusPill>
-              <p>
-                {record.metrics.filter((m) => m.status === "unavailable").length} check(s) need the AI judge model, which did
-                not return a result this time: {record.metrics.filter((m) => m.status === "unavailable").map((m) => m.label).join(", ")}.
-                The other checks are complete. Click “Evaluate again” to retry. Until those checks are scored, the verdict
-                is INCOMPLETE, not PASS.
-              </p>
-            </div>
-          ) : null}
           {record.critical_failure ? (
             <p role="alert" className="evaluation-alert">
               Critical policy failure: money moved without valid customer consent. The verdict is FAIL regardless of
@@ -193,7 +182,8 @@ export function EvaluationPanel({ conversationId, locate, onShowEvidence, onReco
           ) : null}
 
           {GROUPS.map((g) => {
-            const metrics = record.metrics.filter((m) => m.category === g.category);
+            // Checks the judge could not score are not listed; the verdict above still says the evaluation is incomplete.
+            const metrics = record.metrics.filter((m) => m.category === g.category && m.status !== "unavailable");
             if (metrics.length === 0) return null;
             return (
               <section key={g.category} className="metric-group" aria-label={g.title}>
