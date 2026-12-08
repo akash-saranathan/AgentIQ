@@ -257,6 +257,12 @@ export function LiveTestingPage() {
     listBatches().then((b) => setRecent(b.batches)).catch(() => undefined);
   };
 
+  // The selection the page was opened with; read once, by the first load below. setParams changes identity with the
+  // address, so the first load reaches it through a ref instead of re-running.
+  const openedWithBatch = useRef(batchId);
+  const setParamsRef = useRef(setParams);
+  useEffect(() => { setParamsRef.current = setParams; }, [setParams]);
+
   useEffect(() => {
     let active = true;
     Promise.all([getRunOptions(), listTestAgents(), listBatches()])
@@ -266,7 +272,24 @@ export function LiveTestingPage() {
         setConfigs(c.configs);
         setRecent(b.batches);
         if (!o.live_available) setMode("offline_fixture");
-        setConfigId((current) => current || c.configs[0]?.config_id || "");
+        // Opened with nothing selected (a new browser tab, a typed address) while a batch is still running: show that
+        // batch rather than an empty page, so a run in progress never looks stopped (BUG-003).
+        const live = openedWithBatch.current ? undefined : b.batches.find((x) => x.finished < x.requested_runs && x.runs.length);
+        if (live) {
+          const shown = live.runs.find((r) => r.status === "running") ?? live.runs.find((r) => r.status === "queued") ?? live.runs[0];
+          setConfigId(live.config_id);
+          setVersion(live.config_version);
+          setParamsRef.current((current) => {
+            const next = new URLSearchParams(current);
+            next.set("batch", live.batch_id);
+            next.set("run", shown.id);
+            next.set("config", live.config_id);
+            next.set("version", String(live.config_version));
+            return next;
+          }, { replace: true });
+        } else {
+          setConfigId((current) => current || c.configs[0]?.config_id || "");
+        }
       })
       .catch(() => { if (active) setLoadError("Could not load Live Testing. Check that the API is running."); });
     return () => { active = false; };

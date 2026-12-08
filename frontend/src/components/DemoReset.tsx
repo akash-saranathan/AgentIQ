@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { resetDemo } from "../api/demo";
+import { forgetTabLocations } from "./tabMemory";
 
 /** Sidebar control that deletes every stored record so the demo starts again from its fixtures (D-113). */
 export function DemoReset() {
@@ -40,6 +41,7 @@ export function DemoReset() {
     setError(null);
     try {
       await resetDemo();
+      forgetTabLocations(); // the remembered selections point at deleted records
       window.location.assign("/banking-agent"); // a full reload, so no page keeps showing deleted records
     } catch (e) {
       setError(e instanceof Error ? e.message : "The reset failed. Nothing was deleted.");

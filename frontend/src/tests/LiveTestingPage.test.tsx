@@ -96,6 +96,33 @@ describe("Live Testing (Tab 5)", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("opened with nothing selected while a batch is running, it shows that batch and run (BUG-003)", async () => {
+    stub((url) => {
+      if (url.startsWith("/api/test-runs/batches?")) return json({ batches: [batch([run()])] });
+      if (url.startsWith("/api/test-runs/RUN-1")) return json(run({ events: [ev(1, "run_started", { config_name: "Cautious payer" })] }));
+      return undefined;
+    });
+    renderAt("/live-testing");
+    expect(await screen.findByText(/Cautious payer · run 1/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Batch progress" })).toBeInTheDocument();
+    const url = new URLSearchParams(screen.getByLabelText("URL").textContent ?? "");
+    expect(Object.fromEntries(url)).toEqual({ batch: "BATCH-1", run: "RUN-1", config: "TAC-1", version: "2" });
+    // The stream resumes after the stored events, so nothing is shown twice.
+    expect(FakeEventSource.instances[0].url).toBe("/api/test-runs/RUN-1/events?after=1");
+  });
+
+  it("opened with nothing selected and every batch finished, it shows no run", async () => {
+    stub((url) => {
+      if (url.startsWith("/api/test-runs/batches?")) {
+        return json({ batches: [batch([run({ status: "completed", finished_at: "2026-12-05T10:01:00Z" })])] });
+      }
+      return undefined;
+    });
+    renderAt("/live-testing");
+    expect(await screen.findByRole("heading", { name: "No run selected" })).toBeInTheDocument();
+    expect(screen.getByLabelText("URL")).toHaveTextContent(/^$/);
+  });
+
   it("starts runs with the chosen test customer version and offline mode when no live model is configured", async () => {
     const fetchMock = stub((url, init) => {
       if (url === "/api/test-runs" && init?.method === "POST") return json(batch([run(), run({ id: "RUN-2", position: 2 })]), 202);
