@@ -13,8 +13,9 @@ import {
   type PreprodQuery,
   type ReadinessStatus,
 } from "../api/analytics";
-import { DataTable, EmptyState, ErrorState, FilterBar, LoadingState, MetricTile, SourceLabel, StatusPill, type Tone }
+import { DataTable, EmptyState, ErrorState, FilterBar, InfoTip, LoadingState, MetricTile, SourceLabel, StatusPill, type Tone }
   from "../components/shared";
+import { EvaluationVersionsNotice } from "../components/EvaluationVersions";
 import { PageHeader } from "./PageHeader";
 import { scenarioName } from "../api/labels";
 
@@ -77,7 +78,7 @@ function MetricComparison({ data }: { data: PreprodDashboard }) {
           const b = base?.[i];
           const points = [m.rate, b?.rate ?? null].filter((r): r is number => r !== null).map((r) => r * 100);
           return (
-            <li key={m.metric_key} className="viz-row" tabIndex={0}
+            <li key={m.metric_key} className={`viz-row${m.band === "soft" || m.band === "hard" ? " viz-row--attention" : ""}`} tabIndex={0}
               aria-label={`${m.label}: candidate ${pct(m.rate)} (${counts(m)})${b ? `, baseline ${pct(b.rate)} (${counts(b)})` : ""}; ${BAND[m.band].text}`}>
               <span className="viz-row__label">{m.label}</span>
               <span className="viz-track">
@@ -100,6 +101,9 @@ function MetricComparison({ data }: { data: PreprodDashboard }) {
                 <span>Candidate: {pct(m.rate)}, {counts(m)}.</span>
                 {b ? <span>Baseline: {pct(b.rate)}, {counts(b)}.</span> : null}
                 <span>Healthy from {m.threshold.healthy_min}%; hard breach below {m.threshold.soft_min}%.</span>
+                {b && (delta.get(m.metric_key) ?? 0) > 0 && m.band !== "healthy" ? (
+                  <span>Better than the baseline, but still below the healthy level: an improvement is not readiness.</span>
+                ) : null}
               </span>
             </li>
           );
@@ -113,6 +117,54 @@ function MetricComparison({ data }: { data: PreprodDashboard }) {
       </div>
     </div>
   );
+}
+
+/** The metrics outside the healthy band, and which of them improved on the baseline without becoming healthy. */
+function Attention({ data }: { data: PreprodDashboard }) {
+  const delta = new Map(data.comparison?.metrics.map((m) => [m.metric_key, m.delta_pp]) ?? []);
+  const attention = data.candidate.metrics.filter((m) => m.band === "soft" || m.band === "hard");
+  const improved = attention.filter((m) => data.baseline && (delta.get(m.metric_key) ?? 0) > 0);
+  if (attention.length === 0) {
+    return <p className="attention attention--ok" aria-label="Metrics that need attention">Every scored metric is in the healthy band.</p>;
+  }
+  return (
+    <div className="attention" aria-label="Metrics that need attention">
+      <p>
+        <strong>Needs attention:</strong>{" "}
+        {attention.map((m, i) => <span key={m.metric_key}>{i ? ", " : ""}{m.label} <BandPill band={m.band} /></span>)}
+      </p>
+      {improved.length ? (
+        <p className="muted">
+          Better than {data.baseline?.agent_version} but still not healthy:{" "}
+          {improved.map((m) => `${m.label} (${pp(delta.get(m.metric_key) ?? null)})`).join(", ")}. An improvement on the
+          baseline is not the same as meeting the release thresholds.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** What to do next, derived by fixed rules from the numbers on this page; no cause is guessed. */
+export function nextSteps(data: PreprodDashboard): string[] {
+  const steps: string[] = [];
+  const c = data.candidate;
+  if (c.critical_failures > 0) {
+    steps.push(`Fix the ${c.critical_failures} critical failure${c.critical_failures === 1 ? "" : "s"} first: money moved without the customer's approval. They block release whatever the other rates are.`);
+  }
+  for (const m of c.metrics.filter((x) => x.band === "hard" || x.band === "soft")) {
+    const group = data.top_failures.find((g) => g.metric_key === m.metric_key);
+    steps.push(`${m.label}: ${pct(m.rate)} against a healthy level of ${m.threshold.healthy_min}%. `
+      + (group ? `Open its ${group.count} failed conversation${group.count === 1 ? "" : "s"} under Top failure reasons and fix the most common cause.`
+        : "Look at its failed conversations in Trace & Evaluation."));
+  }
+  for (const r of data.readiness.reasons.filter((x) => x.level === "insufficient")) steps.push(`Gather more evidence. ${r.text}`);
+  if (c.incomplete > 0) {
+    steps.push(`Evaluate the ${c.incomplete} incomplete conversation${c.incomplete === 1 ? "" : "s"} again; incomplete results are not counted in the pass rate.`);
+  }
+  const older = data.evaluation_versions ? data.evaluation_versions.older_seeded + data.evaluation_versions.older_executed : 0;
+  if (older > 0) steps.push("Re-evaluate the conversations scored with older evaluation logic (see the note above) before comparing.");
+  if (steps.length === 0) steps.push("No action needed for these filters. Keep watching the comparison as new runs arrive.");
+  return steps;
 }
 
 function MetricTable({ data }: { data: PreprodDashboard }) {
@@ -211,6 +263,7 @@ export function PreproductionPage() {
   const [data, setData] = useState<PreprodDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asTable, setAsTable] = useState(false);
+  const [reloads, setReloads] = useState(0);
   const query: PreprodQuery = {};
   for (const key of QUERY_KEYS) {
     const value = params.get(key);
@@ -232,7 +285,7 @@ export function PreproductionPage() {
       .then((d) => { if (active) { setData(d); setError(null); } })
       .catch((e: Error) => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, [seeded, queryKey]);
+  }, [seeded, queryKey, reloads]);
 
   const setFilter = (key: (typeof QUERY_KEYS)[number], value: string | null) => setParams((current) => {
     const next = new URLSearchParams(current);
@@ -273,7 +326,7 @@ export function PreproductionPage() {
             {options.agent_versions.map((v) => <option key={v} value={v}>{v}</option>)}
           </select>
         </label>
-        <label className="field">Compare with
+        <label className="field">Baseline (compare with)
           <select value={filters.baseline_version ?? ""} onChange={(e) => setFilter("baseline", e.target.value)}>
             <option value="">No comparison</option>
             {options.agent_versions.filter((v) => v !== filters.candidate_version).map((v) => <option key={v} value={v}>{v}</option>)}
@@ -316,16 +369,28 @@ export function PreproductionPage() {
         <button type="button" className="button button--secondary" onClick={() => setParams(new URLSearchParams())}>Reset filters</button>
       </FilterBar></div>
       {error ? <p role="alert" className="form-error">{error}</p> : null}
+      <EvaluationVersionsNotice versions={data.evaluation_versions} onUpdated={() => setReloads((n) => n + 1)} />
 
       <section className={`readiness readiness--${READINESS_TONE[status]}`} aria-labelledby="readiness-heading">
         <h2 id="readiness-heading" className="section-title">
           Readiness of {candidate.agent_version ?? "—"}:{" "}
           <StatusPill tone={READINESS_TONE[status]}><span aria-hidden="true">{READINESS_ICON[status]}</span> {READINESS_TEXT[status]}</StatusPill>
         </h2>
+        <p className="readiness__versions">
+          <strong>Candidate</strong> {candidate.agent_version ?? "—"}: the version being judged.{" "}
+          {baseline ? <><strong>Baseline</strong> {baseline.agent_version}: the version it is compared with. </> : "No baseline chosen. "}
+          Readiness depends only on the candidate's own results against the thresholds.
+        </p>
         <ul className="readiness__reasons">
           {readiness.reasons.map((r) => <li key={r.text} className={`reason reason--${r.level}`}>{r.text}</li>)}
         </ul>
-        <p className="muted">{readiness.note} Thresholds {readiness.threshold_version}; at least {readiness.min_cohort_sample} evaluated conversations per cohort.</p>
+        <p className="muted">
+          Demo thresholds for illustration only.{" "}
+          <InfoTip label="About the readiness rules">
+            {readiness.note} Thresholds {readiness.threshold_version}; at least {readiness.min_cohort_sample} evaluated
+            conversations per cohort. A critical failure always means not ready.
+          </InfoTip>
+        </p>
       </section>
 
       <div className="metric-row preprod-kpis">
@@ -353,10 +418,14 @@ export function PreproductionPage() {
                 {asTable ? "Show as chart" : "Show as table"}
               </button>
             </div>
+            <Attention data={data} />
             {asTable ? <MetricTable data={data} /> : <MetricComparison data={data} />}
             <p className="muted">
-              Pass rate = pass ÷ (pass + fail); N/A, unavailable and error results are counted but not scored.
-              {data.comparison ? ` ${data.comparison.notes.join(" ")}` : ""}
+              Pass rate = pass ÷ (pass + fail).{" "}
+              <InfoTip label="How the rates are calculated">
+                N/A, unavailable and error results are counted but not scored. Only the latest evaluation of each
+                conversation counts.{data.comparison ? ` ${data.comparison.notes.join(" ")}` : ""}
+              </InfoTip>
             </p>
           </section>
 
@@ -370,6 +439,14 @@ export function PreproductionPage() {
             {data.top_failures.length ? (
               data.top_failures.map((g) => <FailureGroup key={`${queryKey}:${g.metric_key}`} group={g} query={query} />)
             ) : <p className="muted">No failed results for these filters.</p>}
+          </section>
+
+          <section className="panel panel--wide" aria-labelledby="next-heading">
+            <h2 id="next-heading" className="section-title">Next steps</h2>
+            <ol className="next-steps">
+              {nextSteps(data).map((step) => <li key={step}>{step}</li>)}
+            </ol>
+            <p className="muted">Derived by fixed rules from the numbers above; no cause is guessed.</p>
           </section>
         </div>
       )}

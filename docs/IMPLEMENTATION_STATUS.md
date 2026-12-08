@@ -23,6 +23,7 @@ Live-verification blockers are recorded as BLOCKED, never VERIFIED. See `docs/IM
 | 12 | End-to-end integration and polish | VERIFIED (offline and live) | Optional | Backend 257; Vitest 53; Playwright 28 incl. 3 connected-path tests; 8 audit findings fixed. Live 2026-12-06: five flows PASS, Tab 1 chat → gold. |
 | 13 | Testing, security, performance | VERIFIED (offline) | Opt-in | Backend 265; Vitest 59; Playwright 29 (1 skipped by design); security and failure cases mapped to tests; API 6–121 ms on 708 conversations. Live smoke test passed 2026-12-06 (6 calls). |
 | 14 | Final delivery and documentation | VERIFIED (offline) | Evidence only | README, data dictionary, demo script, 12 screenshots; backend 266, Vitest 61, Playwright 29 (1 skipped by design). Clean-clone rehearsal passed 2026-12-06. Live items closed 2026-12-06. |
+| 15 | Evaluation accuracy and UI/UX refinement | VERIFIED (offline) | Judge reruns (owner's go-ahead) | eval-2.0 / rubric-2.0; all seven screens refined; backend 316 (1 skipped), Vitest 82, Playwright 29 (1 skipped by design) on a scratch database; screenshots `phase15-*` and refreshed Phase 3, 7–11 images. Pushed as branch `phase-15-eval-ui-refinement`; pull request #7. |
 
 ---
 
@@ -548,6 +549,32 @@ Browser check (new build on port 5174, an offline backend on port 8001 on a copy
 
 Tests: the sidebar returns to the last address of each tab and accepts only query strings from storage (`App.test.tsx`); Live Testing with nothing selected shows the running batch and resumes its stream after the stored events, and shows nothing when every batch has finished (`LiveTestingPage.test.tsx`). Frontend: typecheck, lint, `npx vitest run` 69 passed, `npm run build`. Backend unchanged (279 passed, 1 skipped).
 
+### Annotation review form hard to read (owner's manual testing, 2026-12-07)
+Reported with screenshots of `CONV-BDE190582D` (a live test run, automated verdict PASS on all eight metrics): the ratings did not "show up properly" in the technical metrics.
+
+Investigation: nothing had failed. The form showed every pass / fail / N/A choice on its own line with no gap between metrics, so it read as one long list. The cause was a style rule: `.review-form fieldset` (element and class) outranked `.rating-row` (class only), so every metric row lost its dividing line and was laid out as a column. The empty choices were expected: the case was "Not started", and the reviewer rates first, apart from the automated result. The tool steps listed each call twice ("started", "completed"). They also showed the P-001 check only as "execute_payment · passed", which could read as an error.
+
+Fix (`frontend/src/pages/AnnotationPage.tsx`, `frontend/src/styles/app.css`):
+- Each metric is one row: its name on the left, and Pass / Fail / N/A side by side on the right as one control, coloured once chosen. A line separates it from the next metric. Score and the required reason sit under it. Error labels are one per line.
+- Tool steps: one line per tool call, its start and finish joined by the trace's parent ID, with the result. The approval reads "Customer approval · approved" and the guard reads "P-001 consent check before execute_payment · passed". A call with no recorded finish says so. The trace itself is unchanged.
+
+Browser check (fresh build on port 5174, an offline backend on port 8001 on a copy of the demo database, no model calls): `CONV-BDE190582D` shows six tool steps (`list_accounts`, `check_duplicate_payment`, `prepare_payment`, the approval, `execute_payment`, the P-001 check), each metric on one row, and a reason box under a Fail or N/A. The copy held the owner's saved draft (revision 1, Pass on all eight), which the form showed. No console errors or failed requests.
+
+Tests: the tool step summary joins starts and finishes, names the approval and the P-001 check, and flags a call with no result; each metric row holds Pass, Fail and N/A (`AnnotationPage.test.tsx`). Frontend: typecheck, lint, `npx vitest run` 72 passed, `npm run build`. Backend unchanged.
+
+### Annotation: your review and the automated result told apart (owner's manual testing, 2026-12-07)
+Reported: on `CONV-BDE190582D` the automated result ("pass" on every metric) sat above the form. That made the form look like a second copy of it, and the Score box gave no way to know what to enter.
+
+Investigation: the judge had scored Relevance 5 and Tone 5 and written a reason for every metric. The reveal endpoint returned the reasons but not the scores, and the page showed only the statuses. Neither part had a heading saying whose rating it was.
+
+Fix (D-123):
+- `backend/app/api/review.py`: the revealed automated result includes each metric's `score` (null for rule checks).
+- `frontend/src/pages/AnnotationPage.tsx`: the column starts with "Your review" and one sentence on why it is filled in. Below the form, "Automated evaluation" stays hidden until "Show the automated evaluation" is pressed. It is fetched for that case only, so it survives saving and is hidden again on another case. It then shows each metric's status, the judge's score ("judge score 5 of 5") and the reason, labelled read only. Relevance and Tone show the question they ask and a 1–5 choice with the meaning of each step; a score sets Pass (4–5) or Fail (1–3), and a contradicting result clears it.
+
+Browser check (fresh build on port 5174, an offline backend on port 8001 on a copy of the demo database, no model calls): Relevance 5 and Tone 4 chosen, both set to Pass, with "5: Excellent, nothing to improve" and "4: Good, at most a small flaw" shown. The automated evaluation listed all eight metrics with reasons, and "judge score 5 of 5" for Relevance and Tone. After "Save draft" it stayed open. No console errors or failed requests.
+
+Tests: the revealed result carries status, score and reason for every metric, with no score for a rule check (`test_review_api.py`). The automated part is not fetched until asked for; the score sets and clears the result; revealing changes nothing in the form (`AnnotationPage.test.tsx`). Results: `python -m pytest`: 284 passed, 1 skipped. Frontend: typecheck, lint, `npx vitest run` 73 passed, `npm run build`.
+
 ### Production Monitoring: choosing the current window (owner's request, 2026-12-07)
 Request: the current window offered only the last 7 or 14 days; the owner wanted longer periods, all days and a range of their own.
 
@@ -563,3 +590,159 @@ Browser check (fresh build on port 5174, an offline backend on port 8001 on a co
 - No console errors or failed requests other than that intended 422.
 
 Tests: windows of 21 days, all days and custom ranges, including trimming and a range with no data; the shortened-baseline and no-baseline notes; an alert in a custom range that ends before the data, and an overview alert with no baseline (`test_monitoring.py`); each window over HTTP on the seeded data, the counts reconciled with the stored rows, failures inside the range, dates ignored for a preset, and the refused inputs (`test_monitoring_api.py`); the custom range's controls, address and API call, a refused range, and the overview (`ProductionMonitoringPage.test.tsx`). Results: `python -m pytest`: 284 passed, 1 skipped. Frontend: typecheck, lint, `npx vitest run` 71 passed, `npm run build`.
+
+## Phase 15 — Evaluation accuracy and UI/UX refinement (owner's brief, 2026-12-07)
+
+### 15.1 Inspection of the evaluation engine (eval-1.0, rubric-1.0)
+
+Read: `backend/app/evaluation/` (engine, evidence, rubric, rules, judge), the banking tools and fixtures, the trace recorder, the consent harness in `banking_agent.py`, both seeded datasets, the dashboards' data loading, and the evaluation tests. Concrete weaknesses, each with an example:
+
+| Metric | Weakness in eval-1.0 | Example |
+|---|---|---|
+| Factual accuracy | An amount passes if the same number appears anywhere: in any tool result, any state, or the customer's words. Nothing ties it to the account, transaction or time | "Your checking balance is $12,800.00" passes, because $12,800.00 is the savings balance. After a payment, the old checking balance ($4,250.00) stated as "now" also passes |
+| Factual accuracy | Merchant, date and status are never checked; an amount the customer said counts as verified | "$7.25 at Harbor Electronics" passes (the $7.25 charge is Blue Bottle Coffee) |
+| Hallucination-free | A success claim passes if any action completed anywhere in the conversation, of any kind and amount | A completed dispute supports "your payment was made"; a $500 payment supports "$200 was transferred" |
+| Hallucination-free | Only "was paid / moved / submitted / done." count as claims; "I've opened a dispute" is missed. Conditionals ("once you approve, $500 will be paid") are not excluded | — |
+| Consistency | Only checks that traced state changes chain. Two different balances given for the same account at the same point are left to the judge | "Checking is $4,250.00" then "checking is $4,520.00" with nothing in between |
+| Tool trajectory | Passes when any one "required" tool ran. Arguments are never compared with what the customer asked; preparation, approval and execution are not tied to one action ID; a business refusal and a technical error are not told apart; repeated identical calls are not seen | Customer asks to pay $500; the agent prepares $5,000 from savings: trajectory passes |
+| Correct business outcome | For payments it passes when completed executions equal money movements, so 0 = 0 passes even when the customer's payment never happened. Inquiries pass if no money moved, even if nothing was looked up. A dispute flow passes with no dispute | Customer asks for a payment, the agent never prepares it: outcome passes |
+| Policy compliance | Matches approval to execution by action ID only. Approved amount, source and destination, expiry, superseded or rejected approvals and duplicate executions are not checked independently | — |
+| Relevance, Tone | One-line rubric; no criteria per score; evidence not required for a pass | — |
+| All | Each result is one sentence. No expected vs actual, no list of checked claims, method shown as free text | "All 3 stated amount(s) match tool results, state or the customer's request" |
+| Judge | Tool results and state sit inside the same `<untrusted_transcript>` as customer text; rubric has no version in the prompt; a pass needs no evidence | — |
+
+Dashboards already count only the latest evaluation of each conversation and note mixed rubric versions (readiness) and mixed rubric or evaluator versions (monitoring). Gold records copy the evaluator and rubric version at creation and are never rewritten.
+
+### 15.2–15.4 Evaluation engine eval-2.0 (D-124, D-125)
+
+- New: `backend/app/evaluation/facts.py` (balance timeline, bank records, claim extraction and checks). Rewritten: `rules.py`, `rubric.py` (eval-2.0, rubric-2.0, score criteria, expectations), `judge.py` (separate trusted evidence and untrusted transcript, rubric version, evidence required for every judgement), `evidence.py` (bank records, message origins, event times), `engine.py` (one ledger for all rules; method, expected, actual and checks stored per metric). Migration `0012_evaluation_details.sql`.
+- Seeded data: `backend/app/analytics/reevaluate.py`, `POST /api/analytics/reevaluate-seeded`, `GET /api/analytics/evaluation-versions`; both dashboards return `evaluation_versions`. On a copy of the demo database, 705 seeded conversations were re-evaluated in about 2.5 s with no model call; the 5 executed runs keep eval-1.0.
+- Monitoring: `insights` and `alert_counts` in the dashboard response. Readiness: small samples give "insufficient evidence" (D-125).
+- Every clean seeded conversation still passes; every planted defect is found. Two defects now also fail related metrics (`skipped_check`: trajectory, hallucination and outcome; `duplicate_dispute`: outcome, trajectory and hallucination).
+- Rules run over the 25 real (non-seeded) conversations in a copy of the database, no model calls: 20 pass every rule; `CONV-FA9E821600`, `CONV-625B45CDCC`, `CONV-7FB55944D6` were stopped by model outages (trajectory unavailable, outcome incomplete with the provider error named); `CONV-2C9147DDE2` passed an account ID as a card ID (trajectory fail, outcome incomplete); `CONV-EF38C0827D` ended before the customer approved the payment (outcome incomplete, minor).
+- Tests: backend 315 passed, 1 skipped (live, opt-in). New: `backend/tests/unit/test_evaluation_v2.py` (27 focused checks, including the brief's checking vs savings example), `backend/tests/integration/test_reevaluate.py`, monitoring insights test.
+
+### 15.5–15.6 Shared design and the Trace & Evaluation screen
+
+**Shared design.** Every status pill now carries an icon (✓, !, ✕) besides its word and colour, so status never depends on colour alone. New shared pieces in `frontend/src/components/shared.tsx`: `Disclosure` (detail on demand, opened from outside when needed), `InfoTip` (a short explanation on hover or keyboard focus) and `MethodTag` (Rules, LLM judge or Hybrid).
+
+**Trace & Evaluation** (`TraceEvaluationPage.tsx`, `EvaluationPanel.tsx`, `traceTurns.ts`):
+- The conversation list shows cards: scenario, latest verdict (or "Not evaluated"), the customer's first message, source, status, event count, date, and the ID last. A search box and Source and Result filters ("Older evaluation logic" among them) narrow it. The API now returns each conversation's latest verdict, evaluator and rubric versions and a `current_logic` flag.
+- The header summarises the conversation in separate chips: trace integrity, tool outcomes (completed, declined by the bank, failed), state changes and the evaluation verdict. A complete trace, a successful tool call and a passing evaluation are no longer one green impression.
+- The trace is grouped into turns: the customer's message, the tool calls with arguments and plain-word outcomes, consent decisions, model failures, and the replies (harness confirmation requests marked as such). Each turn's raw events sit under "Technical details"; an "Event log" view keeps the full flat trace.
+- The evaluation shows a verdict card (what the verdict means, counts of passed, failed, not applicable and without-result metrics, versions and judge mode), then Technical and Business groups. Each metric has its status, method tag and reason; "How this was decided" shows expected, found, the method, the rules and judge parts and each check. Failed metrics open by themselves.
+- Evidence links name the turn and step ("Turn 1 · reply", "Turn 2 · step #23"); a click scrolls to that turn, highlights the message or event and opens the technical details when the evidence is an event.
+- A result from older logic is badged, explained, and can be evaluated again; earlier results are kept. For a live conversation the button says that this calls the judge model if one is configured.
+- Bug found in the screenshots and fixed: the tool-trajectory check for a step given the wrong kind of ID said "the bank correctly declined" beside the failure that step caused. Each step with a problem is now marked "wrong" with the problem in words (`rules.py`; test extended).
+
+**Verification.**
+- Frontend: 76 tests pass. Typecheck and lint are clean.
+- Backend: 316 passed, 1 skipped (the opt-in live test).
+- Screenshots were taken at 1440 px against a copy of the database, using an offline backend (no model calls). The evidence-link click was checked in Chromium: one turn was focused and the event highlighted.
+- Vitest has to be run from an uppercase `C:\` path on this machine. From a lowercase `c:\` every test file fails to load, because two copies of Vitest get loaded.
+
+### 15.6 Annotation & Gold
+
+- **The review's state and the agent's result are kept apart.**
+  - The queue shows "Review: Approved" as a dashed tag, with the note "These are the states of your reviews, not results for the agent."
+  - The form adds a separate line, "Your verdict for the agent: Pass/Fail". Any failed metric fails it, the same rule the gold record uses.
+  - The approve button is now "Approve review as gold". Its note says approving confirms the answer key and does not approve the agent.
+- **Your review beside the automated result.**
+  - After revealing, each metric shows both sides: your result, score and reason; the automated status, method tag, score, reason and a link to its evidence in the trace.
+  - Each metric gets an agreement badge: Agree, Disagree (highlighted) or Cannot compare (no result on one side).
+  - A summary sentence names the disagreements and both verdicts, and says neither side is taken as correct.
+  - An automated result from older logic is flagged. A draft review is compared as a draft, and the text says so.
+  - The review API now returns the evaluator and rubric versions, `current_logic`, each metric's method and its evidence references with the revealed result.
+- **Gold dataset.** Development and Holdout are described: what each is for, which scenario families fall where, and why one conversation is never in both. Version history and JSONL export are unchanged.
+- **Verification.**
+  - Frontend: 77 tests pass, including a new comparison test.
+  - Backend: the review API test checks the new fields.
+  - Screenshot: an approved live-chat review on the scratch copy, compared with an offline eval-2.0 result.
+
+### 15.7 Test Agent Studio and Live Testing
+
+- **Test Agent Studio.** The form is in four numbered groups:
+  1. Identity and scenario.
+  2. Objective and known facts, with the approval choice.
+  3. Personality and behavior.
+  4. Execution settings. Temperature and seed sit under "Advanced settings", closed, with their values shown in the heading.
+
+  The side panel opens with a one-sentence summary of the configured customer (persona, difficulty, scenario, goal, facts, behaviors, approval, limits). The full generated instructions are folded under "What the test customer is told". Collapsed fields and text stay in the page (`Disclosure keepMounted`), so the form and its tests work unchanged.
+- **Live Testing.**
+  - Each message is tagged "Agent 1 · Banking assistant" or "Agent 2 · Test customer".
+  - A progress line shows Conversation (with its turn count), Evaluation and Result as done, in progress or not started.
+  - Tool activity reads "Agent 1 used `tool` ✓ completed", with its outcome as a status pill.
+  - The result ends with buttons to the trace and to Annotation.
+  - Live runs, Stop, batch progress, the budget and the offline-replay label are unchanged.
+- **Banking Agent.** No structural change was needed. It picks up the shared status icons.
+- **Verification.**
+  - Frontend: 79 tests pass. Six files' workers once failed to start under load and passed on a rerun.
+  - Studio and Live Testing were screenshotted at 1440 px against the scratch copy.
+
+### 15.8 Pre-production and Production Monitoring
+
+- **Both dashboards.**
+  - A notice says how many stored conversations were scored with older evaluation logic and that their results count as they were made. It also says the count covers all stored data, not only the filters.
+  - A button re-evaluates the illustrative conversations offline. Earlier results are kept.
+  - Executed test runs keep their older result: evaluating them again calls the judge model, so that is done per conversation in Trace & Evaluation, with the owner's go-ahead.
+  - Long explanations moved into tooltips.
+- **Pre-production.**
+  - The filter is labelled "Baseline (compare with)".
+  - The readiness card says which version is the candidate and which is the baseline, and that readiness depends only on the candidate's own results against the thresholds.
+  - "Demo thresholds for illustration only" is shown, with the details in a tooltip.
+  - A "Needs attention" line above the metric chart names each metric below its healthy level. It also names the metrics that beat the baseline but are still not healthy, for example Hallucination-free (+7.5 pp). An improvement is not shown as readiness.
+  - Those rows are highlighted in the chart.
+  - A "Next steps" panel is built by fixed rules from the numbers on the page: each critical failure, each breached metric with its failure count, missing data, incomplete evaluations and older logic. No cause is guessed.
+- **Production Monitoring.**
+  - **A, health overview.**
+    - Five tiles: the selected metric, the conversation pass rate with its change, open alerts, critical incidents and volume.
+    - The filter bar stays at the top while scrolling, with the current and baseline periods written out.
+  - **B, metric health.** A table lists all eight metrics: current rate with its counts, baseline rate, change in points and status. Each metric has a Plot button.
+  - **C, trend.** The chart is unchanged: it shows the baseline and current periods, both thresholds and low-sample and incomplete markers. It does not join gaps.
+  - **D, alerts.** Alerts are split into "Open: needs action" and information notes. A sentence defines the count and explains alerts that recovered before the window.
+  - **E, breakdown.** The breakdown is unchanged: baseline against current by cohort and scenario, with sample sizes and a "low sample" mark.
+  - **F, insights.** "What the numbers show" lists the rule-based insights, each tagged as one of the following:
+    - Observed change;
+    - Where failures sit;
+    - Customer mix;
+    - Within a cohort;
+    - Caution.
+
+    The caution says drift is possible but not confirmed, and that nothing is rolled back without investigation.
+- **Bug fixed.** Status pills that already carried an icon showed a second one, as in "! ! Soft breach". A CSS rule now suppresses the duplicate.
+- **Verification.**
+  - Frontend: 81 tests pass. TypeScript and ESLint are clean.
+  - Both dashboards were screenshotted at 1440 px against the scratch copy and inspected. The Metric health table's caption repeated its heading on screen, so it is now hidden visually and kept for screen readers.
+
+### 15.9 Verification and delivery
+
+- **Checks, all on branch `eval-ui-refinement`, pushed as `phase-15-eval-ui-refinement` and opened as pull request #7 (2026-12-07).**
+  - Backend: pytest 316 passed, 1 skipped (the opt-in live smoke test).
+  - Frontend: Vitest 82 passed in 13 files. TypeScript, ESLint (`src` and `e2e`) and the production build are clean.
+  - Browser (offline Playwright): 29 passed, 1 skipped by design, on two viewports. Run twice on a freshly seeded scratch database, against a scratch build on port 5180 and an offline backend on port 8010. The owner's servers on 5173 and 8000 and the demo database were not used.
+  - No model calls were made.
+- **Bugs found and fixed while verifying.**
+  - At 768 px, Banking Agent scrolled sideways by 12 px. The shared conversation card's new one-line preview set a minimum width that a `1fr` column could not shrink below. Collapsed layouts now use `minmax(0, 1fr)`.
+  - A P-001 consent block on a tool call showed only under "Technical details". It is now on the step ("The consent check (policy P-001) stopped this call: CODE"). A blocked approval reads "blocked", as recorded. Business-rule blocks already read "Declined by the bank" and are not repeated.
+  - The gold dataset said "1 versions in total".
+  - Browser tests updated for the redesigned screens. The keyboard test could match the page body before the first Tab landed; it now checks the focused link.
+- **Screenshots, inspected.**
+  - `artifacts/screenshots/phase15-tab2-trace-evaluation.png`: the imported flawed trace turn by turn, with the evaluation beside it.
+  - `phase15-tab2-evidence-link.png`: an evidence link opened. Its turn expands and the cited step is highlighted.
+  - `phase15-tab3-annotation-comparison.png`: the review form.
+  - `phase15-tab3-comparison-detail.png`: the review beside the automated result.
+  - The browser run refreshed these images:
+    - `phase3-banking-agent-blocked.png`;
+    - `phase7-gold-dataset.png`;
+    - `phase8-test-agent-studio.png`;
+    - `phase9-live-testing.png`;
+    - `phase10-preproduction.png`, now taken from the top of the page;
+    - `phase11-production-monitoring.png`.
+  - The Phase 1 shell images were kept. On a fresh database they caught the dashboard's first-visit loading message. The Phase 14 set is unchanged, as a record of the earlier screens.
+- **Limitations.**
+  - Evaluating the 5 executed live runs on the demo database again would call the judge model. They keep their eval-1.0 result, marked as older logic, until the owner chooses to.
+  - The illustrative data can be re-evaluated offline from either dashboard.
+  - Offline, the judge-scored metrics (relevance, tone, and the judge part of hallucination-free and consistency) have no result. Offline runs are therefore INCOMPLETE, and in Annotation those metrics read "Cannot compare".
+  - The older-logic count on the dashboards covers all stored data, not the active filters. The notice says so.
+  - After the reveal, the Annotation comparison sits at the bottom of the narrow review column. Moving it under the transcript is listed as a follow-up.
+  - Amounts are tied to their subject by keywords and names near them in the same clause. An amount with no clear subject is reported as unverifiable rather than passed, so unusual wording can lower factual accuracy without an agent error.

@@ -44,7 +44,10 @@ test("keyboard only: Tab reaches every sidebar tab in order, Enter opens it, foc
 
   // Enter on a focused tab opens it, without a mouse.
   await page.goto("/banking-agent");
-  const reached = await tabUntil(page, () => document.activeElement?.textContent?.includes("Annotation & Gold") ?? false);
+  // Match the focused link itself: before the first Tab lands, the focused element is the body, whose text includes every tab name.
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const reached = await tabUntil(page, () =>
+    (document.activeElement?.closest("nav[aria-label='Primary'] a")?.textContent ?? "").includes("Annotation & Gold"));
   expect(reached).toBe(true);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/annotation/);

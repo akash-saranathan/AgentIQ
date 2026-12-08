@@ -130,7 +130,7 @@ describe("Pre-production (Tab 6)", () => {
     await screen.findByRole("region", { name: /Readiness/ });
 
     await userEvent.selectOptions(screen.getByLabelText("Cohort"), "abnormal");
-    await userEvent.selectOptions(screen.getByLabelText("Compare with"), "");
+    await userEvent.selectOptions(screen.getByLabelText("Baseline (compare with)"), "");
     expect(screen.getByLabelText("URL")).toHaveTextContent("?cohort=abnormal&baseline=");
     expect(fetchMock.mock.calls.map(([u]) => String(u))).toContain("/api/analytics/preprod?baseline=&cohort=abnormal");
   });
@@ -179,5 +179,51 @@ describe("Pre-production (Tab 6)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(await screen.findByRole("group", { name: "Dashboard filters" })).toBeInTheDocument();
     expect(screen.getByLabelText("URL")).toHaveTextContent(/^$/);
+  });
+  it("names what needs attention, keeps an improvement apart from readiness and lists next steps", async () => {
+    const improving = dashboard({
+      candidate: version("assistant-1.1", { metrics: metrics({ hallucination_free: { pass: 155, fail: 5, denominator: 160,
+        rate: 155 / 160, band: "soft", threshold: { healthy_min: 98, soft_min: 95 } } }) }),
+      comparison: { ...dashboard().comparison!, metrics: KEYS.map(([key, label]) => ({ metric_key: key, label,
+        candidate_rate: 1, baseline_rate: 1, candidate_denominator: 100, baseline_denominator: 100,
+        delta_pp: key === "hallucination_free" ? 7.5 : 0 })) },
+      top_failures: [{ metric_key: "hallucination_free", label: "Hallucination-free", count: 5, critical: 0, share: 1,
+        examples: [] }],
+    });
+    stub((url) => (url.startsWith("/api/analytics/preprod") ? json(improving) : undefined));
+    renderAt();
+    const attention = await screen.findByLabelText("Metrics that need attention");
+    expect(attention).toHaveTextContent("Needs attention: Hallucination-free");
+    expect(attention).toHaveTextContent("Better than assistant-1.0 but still not healthy: Hallucination-free (+7.5 pp).");
+    expect(screen.getByText(/Readiness depends only on the candidate's own results/)).toBeInTheDocument();
+    const steps = within(screen.getByRole("region", { name: "Next steps" })).getAllByRole("listitem");
+    expect(steps[0]).toHaveTextContent("Hallucination-free: 96.9% against a healthy level of 98%. Open its 5 failed "
+      + "conversations under Top failure reasons");
+    expect(steps.at(-1)).toHaveTextContent("Evaluate the 2 incomplete conversations again");
+  });
+
+  it("says when results come from older evaluation logic and re-evaluates the seeded data offline on request", async () => {
+    let done = false;
+    const versions = (older: number) => ({ current: { evaluator_version: "eval-2.0", rubric_version: "rubric-2.0" },
+      older_seeded: older, older_executed: 3, older_versions: ["eval-1.0 / rubric-1.0"] });
+    const fetchMock = stub((url) => (url.startsWith("/api/analytics/preprod")
+      ? json(dashboard({ evaluation_versions: versions(done ? 0 : 320) })) : undefined));
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/analytics/preprod/seed") return json({ built: 0, seeded_conversations: 320 });
+      if (url === "/api/analytics/reevaluate-seeded" && init?.method === "POST") {
+        done = true;
+        return json({ reevaluated: 320, ...versions(0) });
+      }
+      return json(dashboard({ evaluation_versions: versions(done ? 0 : 320) }));
+    });
+    renderAt();
+    const note = await screen.findByRole("region", { name: "Evaluation logic" });
+    expect(note).toHaveTextContent("323 conversations in the stored data were scored with eval-1.0 / rubric-1.0, not "
+      + "the current eval-2.0 / rubric-2.0.");
+    expect(note).toHaveTextContent("3 executed test runs keep the older result. Evaluating them again calls the judge model");
+    await userEvent.click(within(note).getByRole("button", { name: "Re-evaluate the 320 illustrative conversations" }));
+    expect(await screen.findByText("Re-evaluated 320 illustrative conversations. Earlier results are kept.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Next steps" })).toHaveTextContent("Re-evaluate the conversations scored with older");
   });
 });

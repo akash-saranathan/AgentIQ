@@ -29,7 +29,7 @@ from .rubric import ERROR_LABELS, RESULTS, SEVERITIES
 REVIEWER = "demo-reviewer"
 # A submitted or approved review cannot be edited until it is reopened.
 LOCKED_STATUSES = ("submitted", "approved")
-METRIC_LABELS = {key: label for key, label, _, _ in METRICS}
+METRIC_LABELS = {key: label for key, label, *_ in METRICS}
 
 
 class ReviewNotFound(Exception):

@@ -42,7 +42,7 @@ test("a submitted review is approved as a gold record and appears in the gold da
   await page.getByRole("button", { name: "Submit review" }).click();
   await expect(page.getByText(/Simplified workflow/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Approve as gold" }).click();
+  await page.getByRole("button", { name: "Approve review as gold" }).click();
   await expect(form.getByRole("status")).toContainText("Approved as gold record");
   await expect(page.getByText("Review status: Approved")).toBeVisible();
 

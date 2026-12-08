@@ -11,6 +11,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Request
 
 from backend.app.agents.banking_agent import Agent1Service, ConversationNotActive, ConversationNotFound
+from backend.app.evaluation.rubric import EVALUATOR_VERSION, RUBRIC_VERSION
 from backend.app.observability.trace import build_trace_view
 from backend.app.storage.db import connect
 
@@ -37,14 +38,23 @@ def list_conversations(request: Request, limit: int = 50, source: Literal["chat"
             # The first thing the customer said tells similar chats apart; NULL means the chat was never started.
             f"(SELECT substr(m.content, 1, {PREVIEW_CHARS}) FROM messages m WHERE m.conversation_id = c.id "
             "AND m.actor = 'customer' ORDER BY m.seq LIMIT 1) AS first_customer_message, "
-            "(SELECT COUNT(*) FROM trace_events t WHERE t.conversation_id = c.id) AS event_count "
+            "(SELECT COUNT(*) FROM trace_events t WHERE t.conversation_id = c.id) AS event_count, "
+            # The latest evaluation's verdict, so the list shows how each conversation scored (Phase 15).
+            "(SELECT e.verdict FROM evaluations e WHERE e.conversation_id = c.id ORDER BY e.version DESC LIMIT 1) "
+            "AS verdict, "
+            "(SELECT e.evaluator_version FROM evaluations e WHERE e.conversation_id = c.id ORDER BY e.version DESC "
+            "LIMIT 1) AS evaluator_version, "
+            "(SELECT e.rubric_version FROM evaluations e WHERE e.conversation_id = c.id ORDER BY e.version DESC "
+            "LIMIT 1) AS rubric_version "
             "FROM conversations c "
             # The seeded dashboard dataset is opened from Tab 6 by link, not listed here (D-102).
             "WHERE NOT EXISTS (SELECT 1 FROM analytics_cases d WHERE d.conversation_id = c.id AND d.source = 'seeded')"
             f"{only_chats} ORDER BY c.created_at DESC, c.id DESC LIMIT ?",
             (limit,),
         ).fetchall()
-        return {"conversations": [dict(r) for r in rows]}
+        current = (EVALUATOR_VERSION, RUBRIC_VERSION)
+        return {"conversations": [{**dict(r), "current_logic": None if r["verdict"] is None else
+                                   (r["evaluator_version"], r["rubric_version"]) == current} for r in rows]}
     finally:
         conn.close()
 

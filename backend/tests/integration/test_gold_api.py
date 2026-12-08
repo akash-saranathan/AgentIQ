@@ -129,7 +129,8 @@ def test_upgrade_to_0007_keeps_existing_reviews(tmp_path, monkeypatch):
             (conv,))
 
         monkeypatch.undo()
-        assert migrate(conn) == ["0007_gold", "0008_test_agents", "0009_test_runs", "0010_analytics", "0011_indexes"]
+        assert migrate(conn) == ["0007_gold", "0008_test_agents", "0009_test_runs", "0010_analytics", "0011_indexes",
+                                 "0012_evaluation_details"]
         row = conn.execute("SELECT * FROM annotations WHERE id = 'ANN-OLD'").fetchone()
         assert (row["status"], row["revision"], row["submitted_at"], row["approved_at"]) == ("submitted", 3, "t1", None)
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []

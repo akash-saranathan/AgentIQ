@@ -97,6 +97,15 @@ function RunView({ runId, onFinished }: { runId: string; onFinished: () => void 
   const evaluation = ordered.find((e) => e.type === "evaluation_finished")?.data;
   const elapsed = seconds(run.started_at, FINAL.includes(run.status) ? run.finished_at : now);
   const offline = run.run_mode === "offline_fixture";
+  const evaluating = ordered.some((e) => e.type === "evaluation_started");
+  const evaluated = ordered.some((e) => e.type === "evaluation_finished");
+  const talked = evaluating || Boolean(terminal);
+  type StepState = "done" | "current" | "pending";
+  const steps: { label: string; state: StepState }[] = [
+    { label: `Conversation (${turns} ${turns === 1 ? "turn" : "turns"})`, state: talked ? "done" : running ? "current" : "pending" },
+    { label: "Evaluation", state: evaluated ? "done" : evaluating && !terminal ? "current" : "pending" },
+    { label: "Result", state: terminal ? "done" : "pending" },
+  ];
 
   const stop = async () => {
     setStopping(true);
@@ -124,6 +133,15 @@ function RunView({ runId, onFinished }: { runId: string; onFinished: () => void 
         {running ? (lastStage ? text(lastStage.data.label) : "Waiting to start") : "Finished"} · {turns} customer
         {turns === 1 ? " turn" : " turns"} · {elapsed}s elapsed · {run.run_ref}
       </p>
+      <ol className="run-steps" aria-label="Run progress">
+        {steps.map((step) => (
+          <li key={step.label} className={`run-step run-step--${step.state}`} aria-current={step.state === "current" ? "step" : undefined}>
+            <span className="run-step__mark" aria-hidden="true">{step.state === "done" ? "✓" : step.state === "current" ? "●" : "○"}</span>
+            {step.label}
+            <span className="visually-hidden">{step.state === "done" ? " (done)" : step.state === "current" ? " (in progress)" : " (not started)"}</span>
+          </li>
+        ))}
+      </ol>
       {running ? (
         <button type="button" className="button" disabled={stopping || run.stop_requested} onClick={stop}>
           {run.stop_requested ? "Stopping…" : "Stop"}
@@ -135,17 +153,20 @@ function RunView({ runId, onFinished }: { runId: string; onFinished: () => void 
           if (e.type === "message") {
             const delivered = e.data.delivered !== false;
             return (
-              <ChatBubble key={e.id} actor={e.data.speaker === "customer" ? "agent2" : "agent1"}>
+              <ChatBubble key={e.id} numbered actor={e.data.speaker === "customer" ? "agent2" : "agent1"}>
                 {text(e.data.text)}
                 {!delivered ? <div className="muted">Not sent: {text(e.data.note)}</div> : null}
               </ChatBubble>
             );
           }
           if (e.type === "tool_finished") {
+            const ok = text(e.data.status) === "completed";
             return (
               <div key={e.id} className="live-run__tool">
-                Tool <code>{text(e.data.tool_name)}</code> · {text(e.data.status)}
-                {e.data.error_code ? ` · ${text(e.data.error_code)}` : ""}
+                <span className="muted">Agent 1 used</span> <code>{text(e.data.tool_name)}</code>{" "}
+                <StatusPill tone={ok ? "ok" : e.data.error_code ? "neutral" : "warn"}>
+                  {ok ? "completed" : `${text(e.data.status)}${e.data.error_code ? `: ${text(e.data.error_code)}` : ""}`}
+                </StatusPill>
               </div>
             );
           }
@@ -167,16 +188,15 @@ function RunView({ runId, onFinished }: { runId: string; onFinished: () => void 
           {evaluation ? (
             evaluation.verdict ? (
               <p>Evaluation: <StatusPill tone={VERDICT_TONE[text(evaluation.verdict)] ?? "neutral"}>{text(evaluation.verdict)}</StatusPill>
-                {" "}<span className="muted">judge: {text(evaluation.judge_mode)}</span></p>
+                {" "}<span className="muted">judge: {text(evaluation.judge_mode).replace(/_/g, " ")}</span></p>
             ) : <p>The evaluation could not be completed.</p>
           ) : (
             <p className="muted">Not evaluated{run.stop_reason === "cancelled" ? " (stopped runs make no further model calls)" : ""}. You can evaluate it in Trace &amp; Evaluation.</p>
           )}
           {run.conversation_id ? (
-            <p>
-              <Link to={`/trace-evaluation?conversation=${encodeURIComponent(run.conversation_id)}`}>Open trace and evaluation</Link>
-              {" · "}
-              <Link to={`/annotation?case=${encodeURIComponent(run.conversation_id)}`}>Review in Annotation</Link>
+            <p className="live-run__links">
+              <Link className="button button--secondary button--small" to={`/trace-evaluation?conversation=${encodeURIComponent(run.conversation_id)}`}>Open trace and evaluation</Link>
+              <Link className="button button--secondary button--small" to={`/annotation?case=${encodeURIComponent(run.conversation_id)}`}>Review in Annotation</Link>
             </p>
           ) : null}
         </div>

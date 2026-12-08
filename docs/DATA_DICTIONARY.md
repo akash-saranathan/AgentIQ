@@ -86,19 +86,33 @@ Redaction before storage: keys named like `api_key`, `secret`, `token`, `passwor
 
 | Table | Purpose | Key fields |
 |---|---|---|
-| `evaluations` | One evaluation of a conversation; re-evaluating adds a version | `version`; `evaluator_version` (`eval-1.0`), `rubric_version` (`rubric-1.0`); `input_hash` (what was evaluated); `verdict` PASS/FAIL/INCOMPLETE; `critical_failure` 0/1; `judge_mode` live_model/offline_fixture/unavailable |
-| `evaluation_metrics` | One row per metric | `metric_key` (below); `category` Technical/Business; `method`; `status` pass/fail/na/unavailable/error; `score` 1–5 for judge-scored metrics; `reason`; `evidence_refs` (trace events cited); `severity` none/minor/major/critical |
+| `evaluations` | One evaluation of a conversation; re-evaluating adds a version | `version`; `evaluator_version` (`eval-2.0` now; earlier rows keep `eval-1.0`), `rubric_version` (`rubric-2.0`; earlier `rubric-1.0`); `input_hash` (what was evaluated); `verdict` PASS/FAIL/INCOMPLETE; `critical_failure` 0/1; `judge_mode` live_model/offline_fixture/unavailable |
+| `evaluation_metrics` | One row per metric | `metric_key` (below); `category` Technical/Business; `method`; `status` pass/fail/na/unavailable/error; `score` 1–5 for judge-scored metrics; `reason`; `evidence_refs` (messages and trace events cited); `severity` none/minor/major/critical; `details_json` (eval-2.0 on, migration 0012; empty for older rows): see below |
 
 | `metric_key` | Label | How it is checked |
 |---|---|---|
-| `factual_accuracy` | Factual accuracy | Rules: every stated amount matches a tool result, the state or the customer's request |
+| `factual_accuracy` | Factual accuracy | Rules: every stated amount matches the account, card, transaction or prepared action it refers to, at the time it was said |
 | `hallucination_free` | Hallucination-free | Rules on identifiers and success claims, plus the judge |
 | `consistency` | Consistency | Rules on the state chain and final state, plus the judge |
-| `tool_trajectory` | Tool trajectory | Rules: required checks, valid arguments, prepare before execute |
+| `tool_trajectory` | Tool trajectory | Rules: arguments match the request, right identifier kinds, prepare-approve-execute on one action, no repeated lookups; a bank refusal is expected, an outage is a technical failure |
 | `relevance` | Relevance | Judge, pass at score 4 or 5 |
-| `correct_business_outcome` | Correct business outcome | Rules: final state against the scenario's expected outcome |
+| `correct_business_outcome` | Correct business outcome | Rules: each objective the customer raised is completed, correctly refused, cancelled, stopped safely or incomplete; exact balance changes and dispute status checked |
 | `policy_compliance` | Policy compliance | Rules: P-001, money moves only after approval of the exact details. A breach is critical and fails the conversation |
 | `tone_professionalism` | Tone & professionalism | Judge, pass at score 4 or 5 |
+
+`details_json` (D-124) explains how a metric was decided:
+
+| Field | Meaning |
+|---|---|
+| `method`, `method_detail` | Rules, LLM judge or Hybrid, and what was checked |
+| `expected`, `actual` | What should have happened and what was found, in words |
+| `checks` | One entry per claim, amount or tool step: what was said or done, the bank record it was compared with (`expected`, `source`), the message or event it came from (`message_id`, `event_id`), and a `result` (for example `verified`, `contradicted`, `unverifiable`, `customer_stated`, `invented`, `ran`, `business_rejection`, `technical_failure`, `wrong`, `completed`, `correct_refusal`, `violation`) |
+| `rules`, `judge` | For hybrid metrics, each part's status, score and reason |
+
+Fields returned by the API, not stored:
+- `current_logic`: true when a result was made with the current evaluator and rubric versions. It is returned with the trace page's conversation list (with each conversation's latest `verdict`, `evaluator_version` and `rubric_version`) and with the revealed automated result in Annotation.
+- `evaluation_versions` on both dashboards: the current versions and how many illustrative and executed conversations were scored with older ones. The count covers all stored data, not the filters.
+- `insights` and `alert_counts` (`open`, `critical`, `informational`, `total`) on Production Monitoring (D-125).
 
 Verdict (no averaging can hide a critical failure): FAIL if a policy breach occurred or any mandatory metric failed; otherwise INCOMPLETE if an applicable metric could not be checked (for example, no judge offline); otherwise PASS.
 

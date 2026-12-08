@@ -12,6 +12,7 @@ from backend.app.analytics import monitoring as mon
 from backend.app.analytics import readiness as rd
 from backend.app.analytics.seed_preprod import seed_preprod
 from backend.app.analytics.seed_production import seed_production
+from backend.app.analytics.reevaluate import reevaluate_seeded, version_status
 from backend.app.evaluation.rubric import METRICS
 from backend.app.storage.db import connect
 from backend.app.versions import AGENT_VERSION
@@ -74,7 +75,7 @@ def preprod(request: Request, candidate: str | None = None, baseline: str | None
     conn = connect(request.app.state.settings.database_path)
     try:
         cand, base = _versions(conn, candidate, baseline)
-        return rd.dashboard(conn, f, cand, base)
+        return {**rd.dashboard(conn, f, cand, base), "evaluation_versions": version_status(conn)}
     finally:
         conn.close()
 
@@ -123,6 +124,28 @@ def _prod_filters(window: str, date_from: str | None, date_to: str | None, versi
                            cohort=cohort or None, source=source, metric=metric or "factual_accuracy")
 
 
+@router.get("/evaluation-versions")
+def evaluation_versions(request: Request) -> dict[str, Any]:
+    """How many dashboard conversations are scored with the current evaluation logic, and how many are not."""
+    conn = connect(request.app.state.settings.database_path)
+    try:
+        return version_status(conn)
+    finally:
+        conn.close()
+
+
+@router.post("/reevaluate-seeded")
+def reevaluate(request: Request) -> dict[str, Any]:
+    """Re-evaluate the illustrative (seeded) conversations with the current logic. Earlier results are kept, and no
+    model is called: the seeded judge part is a fixed reply. Executed runs are left as they are."""
+    conn = connect(request.app.state.settings.database_path)
+    try:
+        done = reevaluate_seeded(conn)
+        return {"reevaluated": done, **version_status(conn)}
+    finally:
+        conn.close()
+
+
 @router.post("/production/seed")
 def production_seed(request: Request) -> dict[str, Any]:
     """Build the illustrative simulated production dataset if any of it is missing. Idempotent."""
@@ -143,7 +166,7 @@ def production(request: Request, window: str = "7", date_from: str | None = None
     f = _prod_filters(window, date_from, date_to, version, scenario, cohort, source, metric)
     conn = connect(request.app.state.settings.database_path)
     try:
-        return mon.dashboard(conn, f)
+        return {**mon.dashboard(conn, f), "evaluation_versions": version_status(conn)}
     except mon.WindowError as e:
         raise _error("FILTER_INVALID", str(e)) from e
     finally:

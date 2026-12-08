@@ -42,6 +42,29 @@ def test_unknown_trace_returns_404_and_list_shows_conversations(tmp_path):
     assert "model_id" in listed[0]
 
 
+def test_list_shows_the_latest_verdict_and_whether_it_used_the_current_logic(tmp_path):
+    """Phase 15: the list says how each conversation scored, and flags a score from older evaluation logic."""
+    from backend.app.storage.db import connect
+
+    with _client(tmp_path, []) as client:
+        cid = client.post("/api/conversations", json={"scenario_id": "account_inquiry_balances"}).json()[
+            "conversation_id"]
+        before = client.get("/api/conversations").json()["conversations"][0]
+        client.post(f"/api/conversations/{cid}/evaluate")
+        after = client.get("/api/conversations").json()["conversations"][0]
+        conn = connect(tmp_path / "trace-api.db")
+        try:
+            conn.execute("UPDATE evaluations SET evaluator_version = 'eval-1.0' WHERE conversation_id = ?", (cid,))
+            conn.commit()
+        finally:
+            conn.close()
+        older = client.get("/api/conversations").json()["conversations"][0]
+    assert (before["verdict"], before["current_logic"]) == (None, None)
+    assert after["verdict"] == "INCOMPLETE" and after["current_logic"] is True
+    assert after["evaluator_version"] == "eval-2.0" and after["rubric_version"] == "rubric-2.0"
+    assert older["current_logic"] is False
+
+
 def test_complete_then_message_and_complete_again_are_refused(tmp_path):
     with _client(tmp_path, [ModelTurn(text="Hi.")]) as client:
         cid = client.post("/api/conversations", json={"scenario_id": "account_inquiry_balances"}).json()[

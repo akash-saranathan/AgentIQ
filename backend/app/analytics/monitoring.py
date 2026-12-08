@@ -207,6 +207,80 @@ def series(records: list[dict[str, Any]], metric: str, date_min: str | None, dat
     return out
 
 
+OPEN_SEVERITIES = ("critical", "serious", "warning")
+
+
+def alert_counts(found: list[dict[str, Any]]) -> dict[str, int]:
+    """Open alerts are the ones that need someone to act: critical incidents and threshold breaches in the current
+    window. Coverage and low-sample notes are informational and are not counted as open alerts."""
+    return {"open": sum(1 for a in found if a["severity"] in OPEN_SEVERITIES),
+            "critical": sum(1 for a in found if a["severity"] == "critical"),
+            "informational": sum(1 for a in found if a["severity"] not in OPEN_SEVERITIES),
+            "total": len(found)}
+
+
+def insights(records: list[dict[str, Any]], base: dict[str, Any] | None, cur: dict[str, Any] | None,
+             current: Period | None, segments_by_metric: dict[str, list[dict[str, Any]]]) -> list[dict[str, str]]:
+    """Plain-language findings, each computed from the dashboard's own numbers (no model writes them).
+
+    Kinds: "observed" (a measured change), "concentration" (where failures sit), "mix" (how much of a change the
+    customer mix explains), "within" (a change inside one cohort) and "caution" (what the data cannot show)."""
+    if cur is None or current is None:
+        return []
+    out: list[dict[str, str]] = []
+    cur_rows = [r for r in records if current.holds(r["run_date"])]
+    base_metrics = {m["metric_key"]: m for m in base["metrics"]} if base else {}
+    flagged = [m for m in cur["metrics"] if m["band"] in ("soft", "hard") and m["denominator"] >= MIN_SAMPLE]
+    for m in flagged:
+        key, b = m["metric_key"], base_metrics.get(m["metric_key"])
+        if b and b["rate"] is not None:
+            out.append({"kind": "observed", "metric_key": key,
+                        "text": f"{m['label']} fell from {pct(b['rate'])} ({b['pass']} of {b['denominator']}) to "
+                                f"{pct(m['rate'])} ({m['pass']} of {m['denominator']}), {fmt_pp(delta_pp(m['rate'], b['rate']))}."})
+        else:
+            out.append({"kind": "observed", "metric_key": key,
+                        "text": f"{m['label']} is {pct(m['rate'])} ({m['pass']} of {m['denominator']}), below its "
+                                "healthy level; there is no baseline to compare with."})
+        failed = [r for r in cur_rows if r["metrics"].get(key) is not None and r["metrics"][key]["status"] == "fail"]
+        where = Counter((r["scenario_id"], r["cohort"]) for r in failed)
+        if where:
+            (scenario_id, cohort), n = where.most_common(1)[0]
+            out.append({"kind": "concentration", "metric_key": key,
+                        "text": f"{n} of {len(failed)} {m['label'].lower()} failures occurred in "
+                                f"{scenario_name(scenario_id).lower()} conversations with {cohort} customers."})
+        segments = segments_by_metric.get(key, [])
+        adjusted = mix_adjusted(segments)
+        if adjusted is not None and b and b["rate"] is not None and m["rate"] is not None:
+            drop = (b["rate"] - m["rate"]) * 100
+            explained = (b["rate"] - adjusted) * 100
+            if drop >= 1:
+                share_mix = max(0.0, drop - max(0.0, explained))
+                out.append({"kind": "mix", "metric_key": key,
+                            "text": f"With the baseline's customer mix, {m['label'].lower()} would be {pct(adjusted)} "
+                                    f"instead of {pct(m['rate'])}: about {share_mix:.1f} of the {drop:.1f}-point drop "
+                                    f"comes from the change in customer mix, and {max(0.0, explained):.1f} points from "
+                                    "lower performance within cohorts."})
+        for seg in segments:
+            if seg["group"] != "cohort" or seg["low_sample"] or seg["delta_pp"] is None or seg["delta_pp"] > -5:
+                continue
+            out.append({"kind": "within", "metric_key": key,
+                        "text": f"Within {seg['label'].lower()}, {m['label'].lower()} fell from "
+                                f"{pct(seg['baseline']['rate'])} to {pct(seg['current']['rate'])} "
+                                f"({fmt_pp(seg['delta_pp'])}): a change in performance, not only in mix."})
+    if base and cur:
+        same = (base["agent_versions"] == cur["agent_versions"] and base["rubric_versions"] == cur["rubric_versions"]
+                and base["evaluator_versions"] == cur["evaluator_versions"])
+        if flagged:
+            out.append({"kind": "caution", "metric_key": "",
+                        "text": ("The agent, rubric and evaluator versions are the same in both periods, so the change "
+                                 "is not explained by a release; drift is possible but not confirmed. "
+                                 if same else "Versions differ between the periods; compare like for like before "
+                                              "drawing conclusions. ")
+                                + "These are observations, not proven causes: investigate before deciding on a fix "
+                                  "or a rollback."})
+    return out
+
+
 def _segment(records: list[dict[str, Any]], baseline: Period | None, current: Period, metric: str,
              group: str, key: str, label: str) -> dict[str, Any]:
     base_rows = [r for r in records if baseline and baseline.holds(r["run_date"])]
@@ -483,6 +557,8 @@ def dashboard(conn: sqlite3.Connection, f: ProdFilters) -> dict[str, Any]:
         "series": series_by_metric[selected],
         "breakdown": segments,
         "alerts": found,
+        "alert_counts": alert_counts(found),
+        "insights": insights(records, base, cur, current, segments_by_metric),
         "note": "Simulated production for illustration: no real deployment or customer traffic. A drop is observed "
                 "performance, not a proven cause; demo thresholds, not a bank's.",
     }

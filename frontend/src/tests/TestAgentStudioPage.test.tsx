@@ -98,6 +98,26 @@ describe("Test Agent Studio (Tab 4)", () => {
     expect(bodies(fetchMock, "/preview", "POST").at(-1)).toMatchObject({ persona: "cautious" });
   });
 
+  it("groups the fields, summarises the customer in a sentence and folds away the prompt and advanced settings", async () => {
+    stub();
+    renderAt();
+    expect(await screen.findByLabelText("Test customer summary")).toHaveTextContent(
+      "A cooperative customer (easy) in the Pay the credit card scenario. Goal: Pay $500 toward your Rewards Card from "
+      + "your Everyday Checking account. Knows 1 fact. May approve a matching payment or transfer. Up to 8 exchanges, 1 run.");
+    for (const name of ["1. Identity and scenario", "2. Objective and known facts", "3. Personality and behavior",
+      "4. Execution settings"]) {
+      expect(screen.getByRole("heading", { name })).toBeInTheDocument();
+    }
+    // Temperature and seed live under Advanced settings, closed until asked for; the prompt is folded too.
+    const advanced = screen.getByText("Advanced settings (temperature 0.7, no seed)").closest("details")!;
+    expect(advanced).not.toHaveAttribute("open");
+    expect(screen.getByText("What the test customer is told (full instructions)").closest("details")).not.toHaveAttribute("open");
+    await userEvent.click(screen.getByText("Advanced settings (temperature 0.7, no seed)"));
+    expect(advanced).toHaveAttribute("open");
+    await userEvent.click(screen.getByRole("radio", { name: /Cautious/ }));
+    expect(screen.getByLabelText("Test customer summary")).toHaveTextContent("A cautious customer (easy)");
+  });
+
   it("fills objective, facts and approval from the chosen scenario's customer brief", async () => {
     stub();
     renderAt();

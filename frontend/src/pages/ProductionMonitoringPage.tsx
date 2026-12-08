@@ -15,9 +15,10 @@ import {
   type SeriesPoint,
   type Severity,
 } from "../api/analytics";
-import { DataTable, EmptyState, ErrorState, FilterBar, LoadingState, MetricTile, SourceLabel, StatusPill, type Tone }
+import { DataTable, EmptyState, ErrorState, FilterBar, InfoTip, LoadingState, MetricTile, SourceLabel, StatusPill, type Tone }
   from "../components/shared";
 import { PageHeader } from "./PageHeader";
+import { EvaluationVersionsNotice } from "../components/EvaluationVersions";
 import { FailureRow } from "./PreproductionPage";
 import { scenarioName } from "../api/labels";
 
@@ -338,6 +339,49 @@ function AlertItem({ alert, query, selectedMetric, onPlot }: {
   );
 }
 
+/** B: all eight metrics at a glance, current against baseline, with the change in points and the status. */
+function MetricHealth({ data, onPlot }: { data: ProductionDashboard; onPlot: (metric: string) => void }) {
+  const current = data.current?.metrics ?? [];
+  const base = new Map((data.baseline?.metrics ?? []).map((m) => [m.metric_key, m]));
+  const delta = (a: number | null, b: number | null | undefined) =>
+    a === null || b === null || b === undefined ? null : Math.round((a - b) * 1000) / 10;
+  return (
+    <DataTable caption="Metric health: current window against the baseline" rowKey={(m) => m.metric_key} rows={current}
+      columns={[
+        { key: "metric", header: "Metric", render: (m) => (
+          <span className={m.metric_key === data.filters.metric ? "metric-health__selected" : undefined}>{m.label}</span>) },
+        { key: "current", header: "Current", render: (m) => (
+          <>{pct(m.rate)} <span className="muted">({m.pass} of {m.denominator}){m.low_sample ? " · low sample" : ""}</span></>) },
+        { key: "baseline", header: "Baseline", render: (m) => { const b = base.get(m.metric_key); return b ? `${pct(b.rate)}` : "—"; } },
+        { key: "change", header: "Change", render: (m) => pp(delta(m.rate, base.get(m.metric_key)?.rate)) },
+        { key: "status", header: "Status", render: (m) => { const b = BAND[m.band]; return <Pill tone={b.tone} icon={b.icon} text={b.text} />; } },
+        { key: "plot", header: "", render: (m) => (m.metric_key === data.filters.metric ? <span className="muted">Plotted</span> : (
+          <button type="button" className="link-button" onClick={() => onPlot(m.metric_key)}>Plot<span className="visually-hidden"> {m.label}</span></button>)) },
+      ]} />
+  );
+}
+
+const INSIGHT_TAG: Record<string, string> = {
+  observed: "Observed change", concentration: "Where failures sit", mix: "Customer mix", within: "Within a cohort",
+  caution: "Caution",
+};
+
+/** F: findings computed by fixed rules from this page's numbers. They describe; they do not diagnose. */
+function Insights({ items }: { items: NonNullable<ProductionDashboard["insights"]> }) {
+  if (items.length === 0) {
+    return <p className="muted">Nothing stands out: no metric with enough results is below its healthy level.</p>;
+  }
+  return (
+    <ul className="insight-list">
+      {items.map((i) => (
+        <li key={i.text} className={`insight insight--${i.kind}`}>
+          <span className="tag">{INSIGHT_TAG[i.kind] ?? i.kind}</span> {i.text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // ---- Page ----------------------------------------------------------------------------------------------------------
 
 export function ProductionMonitoringPage() {
@@ -346,6 +390,7 @@ export function ProductionMonitoringPage() {
   const [data, setData] = useState<ProductionDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asTable, setAsTable] = useState(false);
+  const [reloads, setReloads] = useState(0);
   const query: ProductionQuery = {};
   for (const key of QUERY_KEYS) {
     const value = params.get(key);
@@ -367,7 +412,7 @@ export function ProductionMonitoringPage() {
       .then((d) => { if (active) { setData(d); setError(null); } })
       .catch((e: Error) => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, [seeded, queryKey]);
+  }, [seeded, queryKey, reloads]);
 
   const setFilter = (key: QueryKey, value: string | null) => setParams((current) => {
     const next = new URLSearchParams(current);
@@ -412,7 +457,9 @@ export function ProductionMonitoringPage() {
   const drillQuery: ProductionQuery = { ...query };
   delete drillQuery.metric;
   const counts = data.alerts.reduce<Record<string, number>>((acc, a) => ({ ...acc, [a.severity]: (acc[a.severity] ?? 0) + 1 }), {});
-  const raised = data.alerts.filter((a) => a.severity !== "info").length;
+  const raised = data.alert_counts?.open ?? data.alerts.filter((a) => a.severity !== "info").length;
+  const openAlerts = data.alerts.filter((a) => a.severity !== "info");
+  const notes = data.alerts.filter((a) => a.severity === "info");
   const noteIcon = { ok: "✓", warn: "!", info: "i" } as const;
   const range = data.data_range;
   // The window controls read the address, so a choice the API refuses (a start after the end) stays on screen with
@@ -426,7 +473,7 @@ export function ProductionMonitoringPage() {
     <>
       {header}
 
-      <div className="preprod-filters-wrap"><FilterBar label="Monitoring filters">
+      <div className="preprod-filters-wrap prod-filters"><FilterBar label="Monitoring filters">
         <label className="field">Current window
           <select value={windowChoice} onChange={(e) => setWindow(e.target.value)}>
             {options.windows.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
@@ -476,8 +523,17 @@ export function ProductionMonitoringPage() {
           </select>
         </label>
         <button type="button" className="button button--secondary" onClick={() => setParams(new URLSearchParams())}>Reset filters</button>
-      </FilterBar></div>
+      </FilterBar>
+      {current ? (
+        <p className="prod-filters__summary" aria-label="Periods in view">
+          {filters.window === "all" ? `All days: ${shortDate(current.from)}–${shortDate(current.to)}`
+            : `Current ${shortDate(current.from)}–${shortDate(current.to)}${baseline ? ` · baseline ${shortDate(baseline.from)}–${shortDate(baseline.to)}` : ""}`}
+          {` · ${metric.label}`}
+        </p>
+      ) : null}
+      </div>
       {error ? <p role="alert" className="form-error">{error}</p> : null}
+      <EvaluationVersionsNotice versions={data.evaluation_versions} onUpdated={() => setReloads((n) => n + 1)} />
 
       {!current ? (
         <EmptyState title="No simulated production records">
@@ -503,16 +559,37 @@ export function ProductionMonitoringPage() {
             </ul>
           </section>
 
-          <div className="metric-row preprod-kpis">
+          <div className="metric-row prod-kpis">
             <MetricTile label={`${metric.label}, ${windowName}`} value={pct(metric.current?.rate ?? null)}
               hint={`${metric.current?.pass ?? 0} of ${metric.current?.denominator ?? 0} · ${baseline ? `${pp(metric.delta_pp)} vs ${pct(metric.baseline?.rate ?? null)}` : "no baseline"} · ${BAND[metric.current?.band ?? "no_data"].text}`} />
             <MetricTile label="Conversation pass rate" value={pct(current.pass_rate)}
               hint={`${current.passed} of ${current.passed + current.failed} complete · ${baseline ? `${pp(data.pass_rate_delta_pp)} vs baseline` : "no baseline"} · ${current.incomplete} incomplete`} />
             <MetricTile label="Open alerts" value={raised}
               hint={(["critical", "serious", "warning"] as const).map((k) => `${counts[k] ?? 0} ${k}`).join(" · ")} />
+            <MetricTile label="Critical incidents" value={current.critical_failures}
+              hint="P-001: money moved without a valid approval" />
             <MetricTile label={`Conversations, ${windowName}`} value={current.conversations}
               hint={`${current.per_day} a day; ${baseline ? `baseline ${baseline.per_day} a day` : "no baseline"}`} />
           </div>
+
+          <section className="panel prod-section" aria-labelledby="insights-heading">
+            <h2 id="insights-heading" className="section-title">
+              What the numbers show{" "}
+              <InfoTip label="How these findings are made">
+                Each finding is computed by fixed rules from the numbers on this page; no model writes them. A measured
+                decline, a change in customer mix and a change within one cohort are told apart. None of them proves a
+                cause, and none is a reason to roll back without investigation.
+              </InfoTip>
+            </h2>
+            <Insights items={data.insights ?? []} />
+          </section>
+
+          <section className="panel prod-section" aria-labelledby="health-heading">
+            <h2 id="health-heading" className="section-title">Metric health</h2>
+            <div className="metric-health">
+              <MetricHealth data={data} onPlot={(m) => setFilter("metric", m)} />
+            </div>
+          </section>
 
           <div className="preprod-grid">
             <section className="panel" aria-labelledby="series-heading">
@@ -531,12 +608,36 @@ export function ProductionMonitoringPage() {
             <section className="panel prod-alerts" aria-labelledby="alerts-heading">
               <h2 id="alerts-heading" className="section-title">Alerts and investigation ({data.alerts.length})</h2>
               {data.alerts.length ? (
-                <ul className="alert-list">
-                  {data.alerts.map((a) => (
-                    <AlertItem key={`${queryKey}:${a.id}`} alert={a} query={drillQuery} selectedMetric={filters.metric}
-                      onPlot={(m) => setFilter("metric", m)} />
-                  ))}
-                </ul>
+                <>
+                  <p className="muted alert-count-note">
+                    {raised} open alert{raised === 1 ? "" : "s"} need{raised === 1 ? "s" : ""} action: critical incidents and
+                    threshold breaches in the current window.
+                    {notes.length ? ` ${notes.length} information note${notes.length === 1 ? "" : "s"} (evaluation coverage or small samples) ${notes.length === 1 ? "is" : "are"} listed apart and not counted.` : ""}
+                    {" "}Breaches that recovered before this window are not alerts; the trend chart shows them.
+                  </p>
+                  {openAlerts.length ? (
+                    <>
+                      <h3 className="prod-subhead">Open: needs action</h3>
+                      <ul className="alert-list" aria-label="Open alerts">
+                        {openAlerts.map((a) => (
+                          <AlertItem key={`${queryKey}:${a.id}`} alert={a} query={drillQuery} selectedMetric={filters.metric}
+                            onPlot={(m) => setFilter("metric", m)} />
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                  {notes.length ? (
+                    <>
+                      <h3 className="prod-subhead">Information</h3>
+                      <ul className="alert-list" aria-label="Information notes">
+                        {notes.map((a) => (
+                          <AlertItem key={`${queryKey}:${a.id}`} alert={a} query={drillQuery} selectedMetric={filters.metric}
+                            onPlot={(m) => setFilter("metric", m)} />
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                </>
               ) : <p className="muted">No alerts: every metric with enough results is within its demo threshold, and there are no critical incidents.</p>}
               <p className="muted">{data.note} Thresholds {data.thresholds.version}.</p>
             </section>

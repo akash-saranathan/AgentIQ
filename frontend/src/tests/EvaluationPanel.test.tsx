@@ -62,12 +62,18 @@ describe("Evaluation panel (Tab 2, part B)", () => {
 
     expect(await screen.findByText("INCOMPLETE")).toBeInTheDocument();
     expect(screen.getByText(/Judge: not configured/)).toBeInTheDocument();
-    const items = within(screen.getByRole("list", { name: "Metric results" })).getAllByRole("listitem");
-    expect(items).toHaveLength(8);
-    expect(items[0]).toHaveTextContent("Factual accuracy");
-    expect(items[0]).toHaveTextContent("Technical · Rules");
+    // Eight metrics in two groups, each with its status and how it was decided.
+    const technical = within(screen.getByRole("list", { name: "Technical metrics" })).getAllByRole("listitem");
+    const business = within(screen.getByRole("list", { name: "Business metrics" })).getAllByRole("listitem");
+    expect(technical).toHaveLength(4);
+    expect(business).toHaveLength(4);
+    expect(technical[0]).toHaveTextContent("Factual accuracy");
+    expect(within(technical[0]).getByText("Rules")).toHaveClass("method-tag");
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    expect(screen.getByText("7 passed · 1 without a result")).toBeInTheDocument();
     expect(screen.getByText("Illustrative pass rate (not the verdict): 50%")).toBeInTheDocument();
+    // Once there is a result, the button runs it again and keeps the earlier one.
+    expect(screen.getByRole("button", { name: "Evaluate again" })).toBeInTheDocument();
   });
 
   it("shows a critical policy failure as an alert that cannot be averaged away", async () => {
@@ -86,6 +92,18 @@ describe("Evaluation panel (Tab 2, part B)", () => {
     expect(screen.getByText("Historical flawed trace")).toBeInTheDocument();
     expect(screen.queryByText(/historical_bad/)).not.toBeInTheDocument();
     expect(screen.getByText(/offline double/)).toBeInTheDocument();
+  });
+
+  it("marks a result from older evaluation logic and offers to evaluate again", async () => {
+    const older = record({ verdict: "FAIL", current_logic: false });
+    vi.stubGlobal("fetch", vi.fn(async () => json({ evaluations: [older] })));
+    render(<EvaluationPanel conversationId="CONV-T1" live />);
+
+    expect(await screen.findByText("Older evaluation logic")).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("This result was made with eval-1.0 / rubric-1.0.");
+    // Results stored without details still show their evidence count, and say why there is no more.
+    expect(screen.getAllByText(/Stored by an older evaluator/)).toHaveLength(8);
+    expect(screen.getByText(/Evaluating again calls the judge model/)).toBeInTheDocument();
   });
 
   it("shows an honest error when the evaluation cannot run", async () => {

@@ -4,7 +4,6 @@ import shutil
 
 from backend.app.annotation import gold, service
 from backend.app.annotation.seed import seed_illustrative_cases
-from backend.app.evaluation.engine import evaluate
 from backend.app.evaluation.rubric import METRICS
 from backend.app.storage import db as db_module
 from backend.app.storage.db import connect, migrate
@@ -15,6 +14,18 @@ TABLES = ["conversations", "messages", "tool_calls", "trace_events", "evaluation
 
 def _counts(conn):
     return {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABLES}
+
+
+def _old_evaluation(conn, conv):
+    """An evaluation as the 0008-era code stored it (no details column yet), so the upgrade carries a real one."""
+    eval_id = "EVAL-OLD0008"
+    conn.execute("INSERT INTO evaluations (id, conversation_id, version, evaluator_version, rubric_version, input_hash, "
+                 "verdict, critical_failure, judge_mode, illustrative_pass_rate, created_at) VALUES (?, ?, 1, 'eval-1.0', "
+                 "'rubric-1.0', 'x', 'INCOMPLETE', 0, 'unavailable', NULL, '2026-12-01T09:00:00+00:00')", (eval_id, conv))
+    for key, _label, category, *_ in METRICS:
+        conn.execute("INSERT INTO evaluation_metrics (evaluation_id, metric_key, category, method, status, score, "
+                     "reason, evidence_refs, severity) VALUES (?, ?, ?, 'Rules', 'unavailable', NULL, 'old', '[]', "
+                     "'none')", (eval_id, key, category))
 
 
 def test_upgrade_to_0009_keeps_every_row_and_reference(tmp_path, monkeypatch):
@@ -29,7 +40,7 @@ def test_upgrade_to_0009_keeps_every_row_and_reference(tmp_path, monkeypatch):
         assert migrate(conn)[-1] == "0008_test_agents"
         seed_illustrative_cases(conn)
         conv = conn.execute("SELECT conversation_id FROM annotation_cases ORDER BY case_key LIMIT 1").fetchone()[0]
-        evaluate(conn, conv, None)
+        _old_evaluation(conn, conv)
         ratings = {k: {"result": "pass", "score": None, "reason": None} for k, *_ in METRICS}
         payload = {"ratings": ratings, "error_labels": [], "severity": None, "expected_correction": None,
                    "comment": "ok"}

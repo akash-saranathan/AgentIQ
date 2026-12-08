@@ -14,6 +14,12 @@ export interface ConversationListItem {
   /** The customer's first message (up to 120 characters); null when the customer never wrote anything. */
   first_customer_message: string | null;
   event_count: number;
+  /** The latest evaluation's verdict; null when the conversation was never evaluated. */
+  verdict?: "PASS" | "FAIL" | "INCOMPLETE" | null;
+  evaluator_version?: string | null;
+  rubric_version?: string | null;
+  /** False when the latest evaluation used older logic; null when there is none. */
+  current_logic?: boolean | null;
 }
 
 export interface StateChange {

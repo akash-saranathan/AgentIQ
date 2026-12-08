@@ -82,7 +82,13 @@ export interface CaseDetail {
     verdict: string;
     critical_failure: boolean;
     judge_mode: string;
-    metrics: { metric_key: string; status: string; reason: string }[];
+    evaluator_version?: string;
+    rubric_version?: string;
+    /** False when it was made by an older evaluator than the one now running. */
+    current_logic?: boolean;
+    /** score: the judge's 1-5 score for Relevance and Tone; null for rule checks. */
+    metrics: { metric_key: string; status: string; score: number | null; reason: string; method?: string;
+               evidence_refs?: string[] }[];
   } | null;
 }
 
@@ -155,4 +161,20 @@ export function emptyPayload(metricKeys: string[]): ReviewPayload {
     expected_correction: null,
     comment: null,
   };
+}
+
+export type Agreement = "agree" | "disagree" | "not_comparable";
+
+/** Whether the reviewer and the automated evaluation reached the same result for one metric. Neither is assumed to
+ * be right: a disagreement is a case to look at. No result on either side cannot be compared. */
+export function agreement(human: ReviewResult | null | undefined, automated: string): Agreement {
+  if (!human || !["pass", "fail", "na"].includes(automated)) return "not_comparable";
+  return human === automated ? "agree" : "disagree";
+}
+
+/** The reviewer's verdict on the agent: fail if any metric was failed (the same rule the gold record uses). */
+export function reviewerVerdict(payload: ReviewPayload): "pass" | "fail" | null {
+  const results = Object.values(payload.ratings).map((r) => r.result);
+  if (results.includes("fail")) return "fail";
+  return results.every((r) => r !== null) ? "pass" : null;
 }

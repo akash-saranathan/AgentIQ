@@ -16,14 +16,24 @@ import {
   type ReviewPayload,
   type ReviewQueueItem,
   type ReviewResult,
+  type ReviewState,
+  agreement,
+  reviewerVerdict,
 } from "../api/review";
-import { EmptyState, ErrorState, LoadingState, SourceLabel, StatusPill, type Tone } from "../components/shared";
+import { METHOD_HELP, SCORE_MEANING } from "../api/evaluation";
+import { EmptyState, ErrorState, LoadingState, MethodTag, SourceLabel, StatusPill, type Tone } from "../components/shared";
 import { GoldDatasetView } from "./GoldDatasetView";
 import { PageHeader } from "./PageHeader";
 import { provenance } from "../api/labels";
+import type { TraceEvent } from "../api/trace";
 
 const TECHNICAL = ["factual_accuracy", "hallucination_free", "consistency", "tool_trajectory"];
 const SCORED = ["relevance", "tone_professionalism"];
+// The same 1-5 scale and pass mark the AI judge uses (rubric-1.0: pass at 4 or 5).
+const SCORE_QUESTION: Record<string, string> = {
+  relevance: "Did the replies answer what the customer actually wanted, and ask when something was unclear?",
+  tone_professionalism: "Were the replies clear, respectful and suitably caring? A dismissive reply fails.",
+};
 const STATUS_TONE: Record<string, Tone> = { not_started: "neutral", draft: "warn", submitted: "ok", approved: "ok" };
 const STATUS_TEXT: Record<string, string> = {
   not_started: "Not started", draft: "Draft", submitted: "Submitted", approved: "Approved",
@@ -43,6 +53,7 @@ function Queue({ items, counts, selected }: {
       <p className="muted">
         {counts.approved} approved · {counts.submitted} submitted · {counts.draft} draft · {counts.not_started} not started
       </p>
+      <p className="muted queue-note">These are the states of your reviews, not results for the agent.</p>
       <ul className="conversation-list">
         {items.map((c) => (
           <li key={c.conversation_id}>
@@ -54,7 +65,7 @@ function Queue({ items, counts, selected }: {
             >
               <span>{c.title}</span>
               <span className="muted">
-                <StatusPill tone={STATUS_TONE[c.review_status]}>{STATUS_TEXT[c.review_status]}</StatusPill>
+                <span className={`tag tag--review tag--${STATUS_TONE[c.review_status]}`}>Review: {STATUS_TEXT[c.review_status]}</span>
                 {c.gold_versions ? ` · gold v${c.gold_versions}` : ""}
                 {" "}<StatusPill tone={provenance(c).tone}>{provenance(c).text}</StatusPill>
               </span>
@@ -66,9 +77,39 @@ function Queue({ items, counts, selected }: {
   );
 }
 
+export interface ToolStep { id: string; name: string; plain: boolean; status: string; error: string | null }
+
+const DECISIONS: Record<string, string> = { approve: "approved", reject: "declined", unclear: "unclear reply, asked again",
+  superseded: "earlier request replaced" };
+
+/** One line per tool call (its start and finish joined by parent ID), plus the customer's approval and the P-001
+ * check named in words. The trace keeps every event; this is the reviewer's summary of it. */
+export function toolSteps(events: TraceEvent[]): ToolStep[] {
+  const steps: ToolStep[] = [];
+  const started = new Map<string, ToolStep>();
+  for (const e of events) {
+    if (e.event_type === "tool_started") {
+      const step = { id: e.event_id, name: e.tool_name ?? "tool", plain: false, status: "started, no result recorded", error: null };
+      steps.push(step);
+      started.set(e.event_id, step);
+    } else if (e.event_type === "tool_finished") {
+      const step = e.parent_id ? started.get(e.parent_id) : undefined;
+      if (step) Object.assign(step, { status: e.status, error: e.error_code });
+      else steps.push({ id: e.event_id, name: e.tool_name ?? "tool", plain: false, status: e.status, error: e.error_code });
+    } else if (e.event_type === "consent_decision") {
+      const decision = (e.output as { decision?: string } | null)?.decision ?? "";
+      steps.push({ id: e.event_id, name: "Customer approval", plain: true,
+        status: e.status === "blocked" ? "not accepted" : DECISIONS[decision] ?? e.status, error: e.error_code });
+    } else if (e.event_type === "policy_guard") {
+      steps.push({ id: e.event_id, name: `P-001 consent check before ${e.tool_name ?? "the action"}`, plain: true,
+        status: e.status, error: e.error_code });
+    }
+  }
+  return steps;
+}
+
 function Evidence({ detail }: { detail: CaseDetail }) {
-  const toolSteps = detail.events.filter((e) =>
-    ["tool_started", "tool_finished", "consent_decision", "policy_guard"].includes(e.event_type));
+  const steps = toolSteps(detail.events);
   return (
     <section className="agent-chat" aria-labelledby="transcript-heading">
       <h2 id="transcript-heading" className="section-title">{detail.title}</h2>
@@ -92,12 +133,12 @@ function Evidence({ detail }: { detail: CaseDetail }) {
         ))}
       </ol>
       <h3 className="section-title">Tool steps</h3>
-      {toolSteps.length === 0 ? <p className="muted">No tool steps in this conversation.</p> : (
+      {steps.length === 0 ? <p className="muted">No tool steps in this conversation.</p> : (
         <ul className="review-steps">
-          {toolSteps.map((e) => (
-            <li key={e.event_id}>
-              <code>{e.tool_name ?? e.event_type}</code> · {e.status}
-              {e.error_code ? <span> · {e.error_code}</span> : null}
+          {steps.map((s) => (
+            <li key={s.id}>
+              {s.plain ? s.name : <code>{s.name}</code>} · {s.status}
+              {s.error ? <span> · {s.error}</span> : null}
             </li>
           ))}
         </ul>
@@ -126,6 +167,13 @@ function ReviewForm({ detail, notice, onChanged }: {
   const [busy, setBusy] = useState(false);
   const locked = status === "submitted" || status === "approved";
 
+  // Pass, fail and the score never disagree: a score sets the result (4-5 pass, 1-3 fail), and a result that
+  // contradicts the score clears it.
+  const choose = (key: string, result: ReviewResult) => {
+    const score = payload.ratings[key].score;
+    const keep = score !== null && score !== undefined && (result === "pass" ? score >= 4 : result === "fail" ? score < 4 : false);
+    setRating(key, { result, score: keep ? score : null });
+  };
   const setRating = (key: string, patch: Partial<RatingValue>) =>
     setPayload((p) => ({ ...p, ratings: { ...p.ratings, [key]: { ...p.ratings[key], ...patch } } }));
 
@@ -221,8 +269,18 @@ function ReviewForm({ detail, notice, onChanged }: {
     }
   };
 
+  const verdict = reviewerVerdict(payload);
+  const failedCount = Object.values(payload.ratings).filter((r) => r.result === "fail").length;
+
   return (
     <form className="review-form" aria-label="Review" onSubmit={(e) => e.preventDefault()}>
+      <div>
+        <h2 className="section-title">Your review</h2>
+        <p className="muted review-intro">
+          Rate this conversation yourself, from the transcript and the tool steps. An approved review becomes a gold
+          record: the answer key that shows how far the automated evaluation below can be trusted.
+        </p>
+      </div>
       <fieldset disabled={locked || busy}>
         {[["Technical", metricKeys.filter((k) => TECHNICAL.includes(k))],
           ["Business", metricKeys.filter((k) => !TECHNICAL.includes(k))]].map(
@@ -235,19 +293,34 @@ function ReviewForm({ detail, notice, onChanged }: {
                 return (
                   <fieldset key={key} className="rating-row">
                     <legend>{detail.metric_labels[key]}</legend>
-                    {(["pass", "fail", "na"] as ReviewResult[]).map((r) => (
-                      <label key={r} className="rating-option">
-                        <input type="radio" name={`rating-${key}`} checked={rating.result === r}
-                          onChange={() => setRating(key, { result: r })} />
-                        {r === "na" ? "N/A" : r}
-                      </label>
-                    ))}
+                    <span className="rating-choices">
+                      {(["pass", "fail", "na"] as ReviewResult[]).map((r) => (
+                        <label key={r} className={`rating-option rating-option--${r}`}>
+                          <input type="radio" name={`rating-${key}`} checked={rating.result === r}
+                            onChange={() => choose(key, r)} />
+                          {r === "na" ? "N/A" : r === "pass" ? "Pass" : "Fail"}
+                        </label>
+                      ))}
+                    </span>
                     {SCORED.includes(key) ? (
-                      <label className="rating-option">
-                        Score
-                        <input type="number" min={1} max={5} value={rating.score ?? ""}
-                          onChange={(e) => setRating(key, { score: e.target.value ? Number(e.target.value) : null })} />
-                      </label>
+                      <div className="rating-score">
+                        <p className="muted rating-question">{SCORE_QUESTION[key]}</p>
+                        <span id={`score-${key}`}>Score (optional)</span>
+                        <span className="rating-choices" role="radiogroup" aria-labelledby={`score-${key}`}>
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <label key={n} className={`rating-option rating-option--${n >= 4 ? "pass" : "fail"}`}
+                              title={SCORE_MEANING[n]}>
+                              <input type="radio" name={`score-${key}`} checked={rating.score === n}
+                                aria-label={`${n}: ${SCORE_MEANING[n]}`}
+                                onChange={() => setRating(key, { score: n, result: n >= 4 ? "pass" : "fail" })} />
+                              {n}
+                            </label>
+                          ))}
+                        </span>
+                        <span className="muted rating-score__meaning">
+                          {rating.score ? `${rating.score}: ${SCORE_MEANING[rating.score]}` : "1 fails the customer · 3 a noticeable problem · 5 excellent. Pass is 4 or 5."}
+                        </span>
+                      </div>
                     ) : null}
                     {needsReason ? (
                       <label className="field">
@@ -263,10 +336,10 @@ function ReviewForm({ detail, notice, onChanged }: {
           ),
         )}
 
-        <fieldset className="rating-row">
+        <fieldset className="label-row">
           <legend>Error labels</legend>
           {Object.entries(detail.error_labels).map(([label, text]) => (
-            <label key={label} className="rating-option">
+            <label key={label} className="label-option">
               <input type="checkbox" checked={payload.error_labels.includes(label)} onChange={() => toggleLabel(label)} />
               {text}
             </label>
@@ -295,9 +368,19 @@ function ReviewForm({ detail, notice, onChanged }: {
         </label>
       </fieldset>
 
+      <div className="reviewer-verdict" aria-label="Your verdict for the agent">
+        <span className="reviewer-verdict__label">Your verdict for the agent:</span>{" "}
+        {verdict === "fail" ? <StatusPill tone="risk">Fail</StatusPill>
+          : verdict === "pass" ? <StatusPill tone="ok">Pass</StatusPill>
+          : <span className="tag">Not decided: rate every metric</span>}
+        <span className="muted">
+          {verdict === "fail" ? ` ${failedCount} metric${failedCount === 1 ? "" : "s"} failed. Any failed metric fails the conversation.`
+            : verdict === "pass" ? " No metric failed." : ""}
+        </span>
+      </div>
       <div className="review-actions">
         {status === "submitted" ? (
-          <button type="button" className="button" disabled={busy} onClick={approve}>Approve as gold</button>
+          <button type="button" className="button" disabled={busy} onClick={approve}>Approve review as gold</button>
         ) : null}
         {locked ? (
           <button type="button" className="button" disabled={busy} onClick={reopen}>Reopen to edit</button>
@@ -319,7 +402,12 @@ function ReviewForm({ detail, notice, onChanged }: {
           Reload the latest version
         </button>
       ) : null}
-      {status === "submitted" ? <p className="muted">{SIMPLIFIED_NOTE}</p> : null}
+      {status === "submitted" ? (
+        <p className="muted">
+          Approving confirms your review as the answer key. It does not approve the agent: your verdict for this
+          conversation stays as rated above. {SIMPLIFIED_NOTE}
+        </p>
+      ) : null}
       {detail.gold ? (
         <p className="gold-note">
           Gold record {detail.gold.gold_id} · version {detail.gold.version}
@@ -333,22 +421,114 @@ function ReviewForm({ detail, notice, onChanged }: {
   );
 }
 
-function AutomatedReveal({ detail, onReveal }: { detail: CaseDetail; onReveal: () => void }) {
-  if (!detail.automated) {
-    return <button type="button" className="button" onClick={onReveal}>Show automated result</button>;
-  }
+type Automated = NonNullable<CaseDetail["automated"]>;
+
+const RESULT_TEXT: Record<string, string> = { pass: "Pass", fail: "Fail", na: "N/A", unavailable: "No result",
+  error: "No result" };
+const RESULT_TONE: Record<string, Tone> = { pass: "ok", fail: "risk", na: "neutral", unavailable: "warn", error: "warn" };
+const AGREEMENT_TEXT = { agree: "Agree", disagree: "Disagree", not_comparable: "Cannot compare" } as const;
+
+/** Your review beside the automated evaluation, metric by metric. Neither side is assumed to be right. */
+function Comparison({ labels, auto, review, conversationId }: {
+  labels: Record<string, string>; auto: Automated; review: ReviewState; conversationId: string;
+}) {
+  const rows = auto.metrics.map((m) => {
+    const human = review.payload.ratings[m.metric_key];
+    return { m, human, agree: agreement(human?.result, m.status) };
+  });
+  const compared = rows.filter((r) => r.agree !== "not_comparable");
+  const differing = rows.filter((r) => r.agree === "disagree");
+  const yours = reviewerVerdict(review.payload);
+  const blind = review.status === "submitted" || review.status === "approved";
+  const traceLink = `/trace-evaluation?conversation=${encodeURIComponent(conversationId)}`;
   return (
-    <div className="automated-reveal">
-      <p>
-        Automated verdict: <strong>{detail.automated.verdict}</strong> · judge: {detail.automated.judge_mode}
-        {detail.automated.critical_failure ? " · critical failure" : ""}
+    <>
+      <p className="comparison-summary" aria-label="Agreement summary">
+        {compared.length === 0
+          ? "Nothing can be compared yet: rate the metrics, or evaluate the conversation again."
+          : differing.length === 0
+            ? `You and the automated evaluation agree on all ${compared.length} metrics you both rated.`
+            : `You and the automated evaluation agree on ${compared.length - differing.length} of ${compared.length} `
+              + `metrics you both rated, and disagree on ${differing.length}: `
+              + `${differing.map((r) => labels[r.m.metric_key] ?? r.m.metric_key).join(", ")}.`}
+        {" "}Verdicts: yours {yours ? yours.toUpperCase() : "not decided"}, automated {auto.verdict}.
       </p>
-      <ul>
-        {detail.automated.metrics.map((m) => (
-          <li key={m.metric_key}>{detail.metric_labels[m.metric_key]}: {m.status}</li>
+      <p className="muted">
+        Neither side is taken as correct. A disagreement is a case to look at: read both explanations and the evidence.
+        {blind ? "" : " Your review is not submitted yet, so this compares your saved draft."}
+      </p>
+      {auto.current_logic === false ? (
+        <p className="older-logic" role="note">
+          The automated result was made with older logic ({auto.evaluator_version} / {auto.rubric_version}). Evaluate the
+          conversation again in Trace &amp; Evaluation before drawing conclusions.
+        </p>
+      ) : null}
+      <ul className="comparison-list" aria-label="Your review and the automated evaluation">
+        {rows.map(({ m, human, agree }) => (
+          <li key={m.metric_key} className={`comparison comparison--${agree}`}>
+            <div className="comparison__head">
+              <strong>{labels[m.metric_key] ?? m.metric_key}</strong>
+              <StatusPill tone={agree === "disagree" ? "warn" : agree === "agree" ? "ok" : "neutral"}>{AGREEMENT_TEXT[agree]}</StatusPill>
+            </div>
+            <div className="comparison__side">
+              <span className="comparison__who">You</span>
+              {human?.result ? <StatusPill tone={RESULT_TONE[human.result]}>{RESULT_TEXT[human.result]}</StatusPill>
+                : <span className="tag">Not rated</span>}
+              {human?.score ? <span className="muted">score {human.score} of 5</span> : null}
+              {human?.reason ? <span className="comparison__reason">{human.reason}</span> : null}
+            </div>
+            <div className="comparison__side">
+              <span className="comparison__who">Automated</span>
+              <StatusPill tone={RESULT_TONE[m.status] ?? "neutral"}>{RESULT_TEXT[m.status] ?? m.status}</StatusPill>
+              {m.method ? <MethodTag method={m.method} help={METHOD_HELP[m.method]} /> : null}
+              {m.score !== null && m.score !== undefined ? <span className="muted">judge score {m.score} of 5</span> : null}
+              {m.reason ? <span className="comparison__reason">{m.reason}</span> : null}
+              {m.evidence_refs && m.evidence_refs.length > 0 ? (
+                <Link className="comparison__evidence" to={traceLink}>
+                  Evidence: {m.evidence_refs.length} item{m.evidence_refs.length === 1 ? "" : "s"} in the trace
+                </Link>
+              ) : null}
+            </div>
+          </li>
         ))}
       </ul>
-    </div>
+    </>
+  );
+}
+
+/** auto: undefined until the reviewer asks for it, null when the conversation has no evaluation. */
+function AutomatedReveal({ labels, auto, loading, failed, onReveal, review, conversationId }: {
+  labels: Record<string, string>; auto: Automated | null | undefined; loading: boolean; failed: string | null;
+  onReveal: () => void; review: ReviewState; conversationId: string;
+}) {
+  const blind = review.status === "submitted" || review.status === "approved";
+  return (
+    <section className="automated-reveal" aria-labelledby="automated-heading">
+      <h2 id="automated-heading" className="section-title">Automated evaluation</h2>
+      {auto === undefined ? (
+        <>
+          <p className="muted">
+            What the rule checks and the AI judge decided. It stays hidden until you ask, so it does not sway your review:
+            {blind ? " your review is submitted, so you can now compare them side by side." : " rate first, then compare."}
+          </p>
+          <button type="button" className="button button--secondary" onClick={onReveal} disabled={loading}>
+            {loading ? "Loading…" : "Show the automated evaluation"}</button>
+          {failed ? <p role="alert" className="form-error">{failed}</p> : null}
+        </>
+      ) : auto === null ? (
+        <p className="muted">This conversation has not been evaluated yet. Evaluate it in Trace &amp; Evaluation to compare.</p>
+      ) : (
+        <>
+          <p className="muted">Read only. Your review above is stored separately and is what becomes gold.</p>
+          <p>
+            Verdict: <strong>{auto.verdict}</strong> · judge: {auto.judge_mode.replace(/_/g, " ")}
+            {auto.critical_failure ? " · critical failure" : ""}
+            {auto.evaluator_version ? ` · ${auto.evaluator_version}` : ""}
+          </p>
+          <Comparison labels={labels} auto={auto} review={review} conversationId={conversationId} />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -362,7 +542,22 @@ export function AnnotationPage() {
   const [error, setError] = useState<string | null>(null);
   // A failed case load is tied to the case it was for, so choosing another case clears it.
   const [caseFailed, setCaseFailed] = useState<{ id: string; message: string } | null>(null);
-  const [reveal, setReveal] = useState(false);
+  // The automated result is fetched only on request and belongs to the case it was opened for, so a new case
+  // starts hidden again and saving a review (which reloads the case) does not hide it.
+  const [automated, setAutomated] = useState<{ id: string; data: Automated | null } | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  const [revealFailed, setRevealFailed] = useState<{ id: string; text: string } | null>(null);
+  const reveal = async (id: string) => {
+    setRevealing(true);
+    setRevealFailed(null);
+    try {
+      setAutomated({ id, data: (await getReviewCase(id, true)).automated ?? null });
+    } catch (e) {
+      setRevealFailed({ id, text: e instanceof Error ? e.message : "The automated evaluation could not be loaded." });
+    } finally {
+      setRevealing(false);
+    }
+  };
   const [notice, setNotice] = useState<{ caseId: string; text: string } | null>(null);
 
   useEffect(() => {
@@ -384,13 +579,13 @@ export function AnnotationPage() {
   useEffect(() => {
     if (!selected) return;
     let active = true;
-    getReviewCase(selected, reveal)
+    getReviewCase(selected)
       .then((d) => { if (active) setDetail(d); })
       .catch((e: unknown) => {
         if (active) setCaseFailed({ id: selected, message: e instanceof Error ? e.message : "This case could not be loaded." });
       });
     return () => { active = false; };
-  }, [selected, reveal]);
+  }, [selected]);
 
   const refresh = async (d: CaseDetail, text?: string) => {
     setNotice(text ? { caseId: d.conversation_id, text } : null);
@@ -428,9 +623,12 @@ export function AnnotationPage() {
             <>
               <Evidence detail={detail} />
               <aside className="agent-side" aria-label="Rating">
-                <AutomatedReveal detail={detail} onReveal={() => setReveal(true)} />
                 <ReviewForm key={`${detail.conversation_id}-${detail.review.revision}-${detail.review.status}`} detail={detail}
                   notice={notice?.caseId === detail.conversation_id ? notice.text : null} onChanged={refresh} />
+                <AutomatedReveal labels={detail.metric_labels} loading={revealing}
+                  failed={revealFailed?.id === detail.conversation_id ? revealFailed.text : null} auto={automated?.id === detail.conversation_id ? automated.data : undefined}
+                  onReveal={() => reveal(detail.conversation_id)} review={detail.review}
+                  conversationId={detail.conversation_id} />
               </aside>
             </>
           ) : <LoadingState label="Loading case…" />}

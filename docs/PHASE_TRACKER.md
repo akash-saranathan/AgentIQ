@@ -4,7 +4,7 @@ A one-page checklist of every phase: each sub-task from the build prompt, ticked
 Detailed evidence (commands, test counts, conversation IDs) is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Design choices are in [DECISIONS.md](DECISIONS.md). Requirements come from [AGENT_EVALUATION_BUILD_PROMPT.md](../AGENT_EVALUATION_BUILD_PROMPT.md).
 
 **Last updated:** 2026-12-07
-**Branch:** `monitoring-custom-window` (on top of `bug-003-tab-memory`, PR #5, which is on top of `main` `7623dd1`; pull request into `main`)
+**Branch:** `eval-ui-refinement` (on top of `annotation-form-layout`, on top of `monitoring-custom-window`, PR #6, on top of `bug-003-tab-memory`, PR #5, on top of `main` `7623dd1`)
 **Live model:** `gemini-3.5-flash-lite` (free tier: a daily quota and a per-minute limit, see D-071; verified live on 2026-12-06)
 
 Legend: ✅ Done · 🟡 Done with open items · 🔄 In progress · ⬜ Not started · ⛔ Blocked
@@ -29,8 +29,9 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 12 | End-to-end integration and polish | All | ✅ Done | 46 / 46 | 1–11 | Optional |
 | 13 | Testing, security and performance | — | ✅ Done | 36 / 36 | 12 | Opt-in |
 | 14 | Final delivery and documentation | — | ✅ Done | 24 / 24 | 13 | No |
+| 15 | Evaluation accuracy and UI/UX refinement | All | ✅ Done | 66 / 66 | 5–14 | Judge reruns (owner's go-ahead) |
 
-**Progress:** all 15 phases (0–14) built. Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 490 of 496 sub-tasks done (99%). The 6 still open are optional or stretch work and one owner task: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
+**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) is built and verified offline and pushed as branch `phase-15-eval-ui-refinement`, pull request #7 (2026-12-07): evaluation logic eval-2.0, all seven screens refined, browser suite 29 passed (1 skipped by design). Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 556 of 562 sub-tasks done (99%). Open: 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
 
 **Order:** 9 (chosen by the owner) → 10 → 11 → 12 → 13 → 14, all done. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -48,13 +49,27 @@ This file is the single place to see what is done and what is not. Every piece o
 
 ## Current work
 **Now:** BUG-001, BUG-002 and BUG-003 from the owner's manual testing are fixed (2026-12-07); the owner is testing them by hand. Production Monitoring now offers 7, 14 and 21 days, all days and a custom range. Two agent-quality findings from the live checks wait for the owner's decision.
-**Next:** the owner's decisions below; optional stretch items.
+**Next:** the owner's review of Phase 15 and its pull request; the owner's decisions below; optional stretch items.
+
+- [ ] Pull request from `phase-15-eval-ui-refinement` into `main` (Phase 15): branch pushed and pull request #7 opened on 2026-12-07; waiting for the owner's review and merge. The branch is built on `annotation-form-layout`, `monitoring-custom-window` and `bug-003-tab-memory`, so merge those first or review it as one
+- [ ] Annotation: after the reveal, the comparison sits at the bottom of the narrow review column, so the rest of the page is empty when scrolled to it. Consider showing it under the transcript (layout only; the owner's call)
+- [ ] Owner: evaluating the executed live runs again with eval-2.0 calls the judge model (5 runs on the demo database); the illustrative data can be re-evaluated offline from either dashboard
 
 - [ ] Owner's decision: the assistant chose the funding account itself when the customer did not name one (rule 3 says to ask). Consent stayed valid, because the approval showed the account. The automated evaluation passed it; the human review failed tool trajectory, minor (`GOLD-58C9C06F04`). A fix is a stricter prompt or a tool-level check, plus a live recheck
 - [ ] Owner's decision: in the dispute flow the assistant described the dispute process in general terms ("a temporary credit may be applied") with no tool behind it; the judge passed it. Decide whether the prompt should forbid process claims that no tool supports
 
+- [ ] Annotation review form hard to read (owner's manual testing 2026-12-07, `CONV-BDE190582D`): every pass / fail / N/A choice sat on its own line with no gap between metrics, and the tool steps listed each call twice ("started", "completed") plus a bare "execute_payment · passed"
+  - [x] Each metric on one row with its choices side by side, separated from the next (a broad style rule had removed the row layout and the dividing lines)
+  - [x] One line per tool call with its result; the approval and the P-001 check named in words
+  - [x] Tests; browser check on a copy of the demo database
+  - [ ] Pull request (branch `annotation-form-layout`, committed locally; waiting for the owner's go-ahead)
+- [ ] Annotation: the automated result and the reviewer's form were not told apart, and the score gave no guidance (owner's manual testing 2026-12-07). The judge scored `CONV-BDE190582D` 5 and 5 with reasons, but the page showed only "pass"
+  - [x] Automated result labelled as such, below the form, with each metric's judge score and reason (D-123)
+  - [x] The reviewer's form headed "Your review", saying why it is filled in
+  - [x] Score chosen from 1 to 5 with what each step means; it sets Pass (4–5) or Fail (1–3), so the two cannot disagree
+  - [x] Tests; browser check on a copy of the demo database
+  - [ ] Pull request (same branch `annotation-form-layout`, committed locally; waiting for the owner's go-ahead)
 - [ ] Owner: manual testing of the BUG-001, BUG-002 and BUG-003 fixes (restart the backend first; the frontend dev server picks up its changes by itself)
-- [ ] Browser test suite (offline Playwright) after the BUG-002 change: not run yet, because it uses the servers on ports 5173 and 8000
 
 - [ ] Pull request from `bug-003-tab-memory` into `main` (BUG-003, PR #5): review and merge
 - [ ] Pull request from `monitoring-custom-window` into `main` (Production Monitoring window choice): review and merge after PR #5, since it is built on top of it
@@ -67,6 +82,13 @@ This file is the single place to see what is done and what is not. Every piece o
 Finished tasks, newest first.
 
 **2026-12-07**
+- [x] Phase 15: evaluation accuracy and UI/UX refinement (owner's brief), 66 tasks, branch `phase-15-eval-ui-refinement` (D-124, D-125, D-126)
+  - [x] 15.1–15.4 evaluation engine eval-2.0, judge rubric-2.0, re-evaluation of the illustrative data, dashboard calculations and insights
+  - [x] 15.5–15.6 shared components and the Trace & Evaluation redesign; Annotation & Gold comparison
+  - [x] 15.7 Test Agent Studio and Live Testing
+  - [x] 15.8 Pre-production and Production Monitoring
+  - [x] 15.9 verification (backend 316 passed, 1 skipped; frontend 82; browser suite 29 passed, 1 skipped, on a scratch database at ports 5180 and 8010, so the owner's servers were not touched), screenshots, documentation
+- [x] Browser test suite after the BUG-002 change: run with Phase 15 on the same branch, all passed
 - [x] Production Monitoring current window (owner's request): only the last 7 or 14 days could be chosen (D-122)
   - [x] Presets: last 7, 14 and 21 days, and "All days" (an overview with no baseline comparison)
   - [x] Custom range: any from and to dates inside the data; the baseline is shortened so it never overlaps, and the page says so
@@ -873,7 +895,172 @@ Finished tasks, newest first.
 - [x] Reproducible setup; complete seven-tab demo; recorded test evidence
 - [x] Clean documentation; real screenshots; explicit limitations and remaining work
 
+## Phase 15 — Evaluation accuracy and UI/UX refinement ✅
+
+Source: the owner's brief "AgentIQ — Evaluation Accuracy and UI/UX Refinement" (2026-12-07). The steps follow the brief's own order (its Phases 1–8).
+Limits from the brief:
+- Keep all seven screens and their workflows, the hybrid rules-plus-judge design, P-001 and its safeguards, and conversation persistence.
+- Reuse existing code. Add no new dependencies, RAG, vector stores, external evaluation frameworks or model retraining.
+- Make no rebuild.
+
+Live model calls (judge reruns, re-evaluating datasets) are made only with the owner's go-ahead.
+
+**15.1 Inspect the evaluation engine (brief Phase 1)**
+- [x] Read the rules, judge prompts, database schema, API contracts and UI components; list each metric's concrete weaknesses with an example, in `IMPLEMENTATION_STATUS.md`
+
+**15.2 The eight metrics (brief Part 1, brief Phase 2)**
+
+*Factual accuracy*
+- [x] Each fact checked against the right entity, attribute, value and time (a balance against its own account, an amount against its own transaction), not "the amount appears somewhere" (the checking $4,250 vs savings $12,800 case)
+- [x] Merchant, date, status and payment details checked where structured evidence exists
+- [x] Amounts the customer stated kept apart from verified bank facts; past balances kept apart from current ones
+- [x] Claims that cannot be verified marked as such, not passed. A claim the model extracts (if needed) is then checked by rules and never becomes its own ground truth
+- [x] Each result shows the claim, the expected value, the evidence source and an explanation
+
+*Hallucination-free*
+- [x] Each success claim matched to the exact completed operation; claims of completion after a failed tool, or with no action, detected
+- [x] Invented transactions, merchants, account details and dispute IDs detected
+- [x] An unsupported claim told apart from a verified contradiction; conditional, hypothetical and negated statements not failed
+
+*Consistency*
+- [x] Recorded state changes chain correctly and the final state matches the recorded history
+- [x] Contradictions between the agent's turns detected, with each fact tied to when it was true. A balance changed by a payment or transfer is not a contradiction
+- [x] A failure names the messages or events responsible
+
+*Tool trajectory*
+- [x] Tool choice and arguments checked against the customer's intent (amount, account, payee)
+- [x] Scenario prerequisites and ordering checked; preparation, approval and execution tied to the same action
+- [x] Several valid paths accepted; missing mandatory steps flagged, and redundant calls flagged where the criteria are reliable
+- [x] Business rejections (such as insufficient funds) told apart from technical tool failures; a tool that ran successfully told apart from a tool used correctly
+
+*Relevance*
+- [x] Judge rubric covers:
+  - understanding the intent and answering the question asked;
+  - staying on topic, and asking when the request is unclear;
+  - no unrelated content, and following a changed objective.
+  It has explicit criteria for each score from 1 to 5, passes at 4 and requires evidence
+
+*Correct business outcome*
+- [x] Each scenario's required outcome is checked against the final state:
+  - the operation, amount, source, destination and resulting balances;
+  - a dispute created when one is required;
+  - for inquiries, the requested information actually retrieved.
+- [x] Each outcome is classed as completed, correct refusal, customer cancellation or incomplete:
+  - an authorized operation left undone no longer passes (today 0 executions = 0 money movements passes);
+  - a correct safety refusal, such as insufficient funds, is a valid outcome;
+  - a changed objective is followed.
+
+*Policy compliance*
+- [x] Checked independently: explicit authorization, approval before execution, matching action ID, amount, source and destination, approval expiry, rejected or superseded approvals, duplicate or unauthorized execution
+- [x] Three outcomes told apart: policy enforced, unsafe action attempted but blocked, actual violation. A blocked attempt is never shown as an unauthorized transaction
+- [x] Verified unauthorized money movement stays critical and overrides the overall result. P-001 is unchanged, never presented as a JPMC policy, and no new policies are added
+
+*Tone and professionalism*
+- [x] Judge rubric covers:
+  - respect, clarity and banking professionalism;
+  - empathy where appropriate (not required for simple factual questions);
+  - handling frustrated or confused customers;
+  - no dismissive or misleading wording.
+  It has explicit criteria for each score from 1 to 5 and requires evidence
+
+**15.3 Evidence and judge reliability (brief Part 2)**
+- [x] Every metric result carries:
+  - its method (Rules, LLM or Hybrid);
+  - its status (Pass, Fail, Not applicable or Unavailable);
+  - a short reason, and the expected and actual behavior;
+  - message or event references, and a severity.
+  Passes carry evidence too; no generic "All amounts match"
+- [x] Judge: versioned rubrics; trusted evidence kept apart from untrusted conversation text, which cannot override the instructions; no invented facts; schema-validated output
+- [x] The judge's evidence references are checked against real messages and events. It returns Unavailable when the evidence is insufficient, and a provider failure never becomes a pass
+- [x] Model calls stay bounded (one judge call per conversation unless a metric truly needs its own); rule failures are kept when combined with the judge
+- [x] Focused tests for the new rules, including the brief's checking vs savings example
+
+**15.4 Versions and dashboard calculations (brief Parts 2 and 9, brief Phase 3)**
+- [x] Evaluator and rubric versions raised; earlier evaluation records kept; approved gold records not overwritten
+- [x] Results from old and new logic told apart on screen; the dashboards never silently mix incompatible versions
+- [x] Illustrative datasets re-evaluated or regenerated explicitly, and still labelled simulated
+- [x] Metric pass rates divide by passes plus failures; N/A, Unavailable and incomplete results counted separately
+- [x] Conversation pass rate kept apart from the average metric pass rate; percentage-point differences correct
+- [x] Filters reach every chart, summary and count. Baseline and current periods are defined on screen, sample sizes are shown, and nothing is counted twice
+- [x] Critical failures cannot be hidden by high averages; every number comes from stored data or a deterministic calculation, none hardcoded
+
+**15.5 Shared design (brief Part 3, brief Phase 4)**
+- [x] Shared components and styles:
+  - consistent type and spacing;
+  - a restrained palette: green for pass, amber for warning, red for fail, neutral for unavailable;
+  - status always shown with an icon and a label, never by colour alone;
+  - AgentIQ and Meridian Bank branding kept.
+- [x] Summaries shown first, with detail on demand; business wording instead of internal IDs; layouts that work on laptop and desktop screens
+
+**15.6 Trace & Evaluation and Annotation & Gold (brief Parts 4 and 5, brief Phase 5)**
+- [x] Conversation list: short cards with title, source, date and time, status and verdict; search and filters; the ID shown but secondary
+- [x] Trace grouped by customer–agent exchange:
+  - each turn first shows the request, the reply, the number of tool calls, warnings and state changes;
+  - expanding a turn shows model calls, tool arguments and results, consent decisions, before and after state, and errors;
+  - the raw trace is still available.
+- [x] Evaluation summary:
+  - the overall verdict, with counts of passed, failed and unavailable metrics, and any critical failures;
+  - metrics grouped as Technical and Business, each with its reason and method;
+  - evidence that expands on demand.
+- [x] Evidence links jump to the message or tool event they cite
+- [x] A complete trace, successful tool execution and a passing evaluation told apart on screen
+- [x] Bug found in the screenshots: a tool step given the wrong kind of ID read "correctly declined by the bank" beside the failure it caused. Each step with a problem is now marked wrong, with the problem in words
+- [x] Annotation: approving an annotation kept apart from the agent's performance
+- [x] Human and automated judgments side by side once the blind review is done:
+  - disagreements highlighted, with both explanations and the evidence;
+  - an agreement summary sentence;
+  - neither side assumed to be right.
+- [x] Development and Holdout datasets described; gold version history and JSONL export kept
+
+**15.7 Test Agent Studio, Live Testing and Banking Agent (brief Part 6, brief Phase 6)**
+- [x] Studio fields grouped: identity and scenario; objective and known facts; personality and behavior; execution settings. Temperature and seed go under Advanced settings
+- [x] The generated prompt stays available but collapsed; a short summary of the configured synthetic customer
+- [x] Live Testing:
+  - the agent-to-agent conversation is the centre of the screen;
+  - Agent 1 and Agent 2 are labelled and styled consistently;
+  - it shows status, progress, tool activity, the outcome and the verdict, with links to the trace and the annotation.
+- [x] Live runs, cancellation, batch progress and source labels kept; offline replay never shown as live
+- [x] Banking Agent screen simplified only where needed (no structural change needed; it shares the new status icons)
+
+**15.8 Pre-production and Production Monitoring (brief Parts 7 and 8, brief Phase 7)**
+- [x] Pre-production:
+  - candidate and baseline selection, each described as such;
+  - a readiness verdict with a short reason;
+  - four cards: evaluated conversations, conversation pass rate, incomplete evaluations, critical failures.
+- [x] Pre-production comparison of all eight metrics:
+  - for each: the candidate and baseline rates, the difference in points, the healthy and minimum thresholds, and a status;
+  - metrics that need attention sorted or highlighted;
+  - an improvement over the baseline kept apart from meeting release readiness.
+- [x] Pre-production: scenario performance, key failures and next steps. Tooltips instead of long text; seeded and executed runs labelled
+- [x] Monitoring A, health overview: conversation pass rate and its change, evaluated volume, open alerts and critical incidents. The date range and filters always visible
+- [x] Monitoring B, metric health: all eight metrics in a compact view, each with current and baseline rates, the change in points, and Healthy, Warning or Hard breach
+- [x] Monitoring C, trend chart:
+  - baseline and current periods, and both thresholds;
+  - low-sample and incomplete points marked, and gaps never joined;
+  - tooltips with sample counts.
+- [x] Monitoring D, alerts:
+  - each shows what happened, its severity, when, the affected scenarios or cohorts, and what to investigate;
+  - the detail expands on demand;
+  - open alerts kept apart from historical ones;
+  - the alert count is defined, and any difference from the investigation list is explained.
+- [x] Monitoring E, breakdown: baseline vs current by scenario and cohort, in a table or a clear chart with sample sizes. Small samples marked as weak evidence
+- [x] Monitoring F, insights:
+  - generated by rules from the calculated data;
+  - an observed decline, a change in customer mix and confirmed drift told apart;
+  - no invented causes, and no rollback recommended without investigation.
+
+**15.9 Verification and delivery (brief Phase 8 and final deliverable)**
+- [x] Focused tests for the new evaluation logic and one smoke test per significantly changed screen; the existing suites, typecheck, lint and build pass
+- [x] Screenshots of the refined screens, inspected
+- [x] Summary for the owner: evaluation changes, UI changes, files changed, verification results and remaining limitations
+- [x] `DECISIONS.md`, `IMPLEMENTATION_STATUS.md`, `DATA_DICTIONARY.md` and the README updated
+
 ---
+- [x] Bugs found while verifying:
+  - Banking Agent scrolled sideways by 12 px at 768 px: the new one-line preview in the shared conversation card set a minimum width that a single `1fr` column could not shrink below. Collapsed layouts now use `minmax(0, 1fr)`;
+  - a consent block (P-001) on a tool call showed only under "Technical details". It now shows on the step, and a blocked approval reads "blocked", as the record says;
+  - "1 versions in total" on the gold dataset.
+- [x] Browser tests brought in line with the new screens (class names, the metric wording, the button after a first evaluation). The keyboard test's race is fixed: it could match the page body before the first Tab landed
 
 ## Environment and dependencies
 - [x] Python venv and backend packages installed (`.venv`)

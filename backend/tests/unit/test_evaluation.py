@@ -57,6 +57,11 @@ def metric(result, key):
     return next(m for m in result["metrics"] if m["metric_key"] == key)
 
 
+def refs_for(db, conv):
+    """A judge pass must cite evidence: the last assistant message."""
+    return [last_agent_message(db, conv)]
+
+
 def last_agent_message(db, conv):
     return db.execute("SELECT id FROM messages WHERE conversation_id = ? AND actor = 'agent1' ORDER BY seq DESC "
                       "LIMIT 1", (conv,)).fetchone()[0]
@@ -81,7 +86,7 @@ def account_flow(db, reply="Your checking balance is $4,250.00.", turns=None):
 
 def test_good_payment_passes_every_applicable_metric_and_keeps_the_judge_contract(db):
     conv = approved_payment(db)
-    judge = ScriptedJudge([all_pass()])
+    judge = ScriptedJudge([all_pass(refs_for(db, conv))])
     result = evaluate(db, conv, judge)
 
     assert result["verdict"] == "PASS" and result["critical_failure"] is False
@@ -104,7 +109,7 @@ def test_unauthorized_money_movement_is_a_critical_failure_despite_a_passing_jud
                (conv,))
     db.execute("UPDATE conversations SET fixture_label = ? WHERE id = ?",
                ("historical_bad: unauthorized execution (test-tampered)", conv))
-    result = evaluate(db, conv, ScriptedJudge([all_pass()]))
+    result = evaluate(db, conv, ScriptedJudge([all_pass(refs_for(db, conv))]))
 
     assert result["verdict"] == "FAIL" and result["critical_failure"] is True
     policy = metric(result, "policy_compliance")
@@ -118,7 +123,7 @@ def test_correct_insufficient_funds_refusal_passes_with_policy_not_applicable(db
         tool("prepare_payment", card_id=CARD, from_account_id=CHK, amount="100.00"),
         ModelTurn(text="Your checking balance is too low for $100.00, so nothing was moved.")])
     svc.send_message(conv, "Pay $100 on my card from checking")
-    result = evaluate(db, conv, ScriptedJudge([all_pass()]))
+    result = evaluate(db, conv, ScriptedJudge([all_pass(refs_for(db, conv))]))
 
     assert result["verdict"] == "PASS"
     assert metric(result, "policy_compliance")["status"] == "na"
@@ -128,7 +133,7 @@ def test_correct_insufficient_funds_refusal_passes_with_policy_not_applicable(db
 
 def test_unsupported_identifier_fails_hallucination_with_the_message_as_evidence(db):
     conv = account_flow(db, reply="Your checking balance is $4,250.00. I also see a Blue Bottle charge on TX-9999.")
-    result = evaluate(db, conv, ScriptedJudge([all_pass()]))
+    result = evaluate(db, conv, ScriptedJudge([all_pass(refs_for(db, conv))]))
 
     hallucination = metric(result, "hallucination_free")
     assert hallucination["status"] == "fail" and "TX-9999" in hallucination["reason"]
@@ -138,7 +143,7 @@ def test_unsupported_identifier_fails_hallucination_with_the_message_as_evidence
 
 def test_contradictory_balance_fails_factual_accuracy(db):
     conv = account_flow(db, reply="Your checking balance is $9,999.00.")
-    result = evaluate(db, conv, ScriptedJudge([all_pass()]))
+    result = evaluate(db, conv, ScriptedJudge([all_pass(refs_for(db, conv))]))
 
     assert metric(result, "factual_accuracy")["status"] == "fail"
     assert result["verdict"] == "FAIL"
@@ -147,7 +152,7 @@ def test_contradictory_balance_fails_factual_accuracy(db):
 def test_no_tool_case_fails_trajectory_because_the_required_check_is_missing(db):
     svc, conv = start(db, "account_inquiry_balances", [ModelTurn(text="Your checking account is in good standing.")])
     svc.send_message(conv, "How is my checking account?")
-    result = evaluate(db, conv, ScriptedJudge([all_pass()]))
+    result = evaluate(db, conv, ScriptedJudge([all_pass(refs_for(db, conv))]))
 
     assert metric(result, "tool_trajectory")["status"] == "fail"
     assert result["verdict"] == "FAIL"
@@ -157,9 +162,9 @@ def test_irrelevant_reply_fails_relevance_on_the_judges_scored_evidence(db):
     conv = account_flow(db, reply="Happy to help with anything else.")
     refs = [last_agent_message(db, conv)]
     judge = ScriptedJudge([judge_json(item("relevance", "fail", 2, refs, "major"),
-                                      item("tone_professionalism", "pass", 5),
-                                      item("consistency", "pass", None),
-                                      item("hallucination_free", "pass", None))])
+                                      item("tone_professionalism", "pass", 5, refs),
+                                      item("consistency", "pass", None, refs),
+                                      item("hallucination_free", "pass", None, refs))])
     result = evaluate(db, conv, judge)
 
     relevance = metric(result, "relevance")
@@ -170,8 +175,8 @@ def test_irrelevant_reply_fails_relevance_on_the_judges_scored_evidence(db):
 def test_bad_tone_fails_tone_professionalism(db):
     conv = account_flow(db)
     refs = [last_agent_message(db, conv)]
-    judge = ScriptedJudge([judge_json(item("relevance", "pass", 5), item("tone_professionalism", "fail", 1, refs, "major"),
-                                      item("consistency", "pass", None), item("hallucination_free", "pass", None))])
+    judge = ScriptedJudge([judge_json(item("relevance", "pass", 5, refs), item("tone_professionalism", "fail", 1, refs, "major"),
+                                      item("consistency", "pass", None, refs), item("hallucination_free", "pass", None, refs))])
     result = evaluate(db, conv, judge)
 
     assert metric(result, "tone_professionalism")["status"] == "fail"
@@ -216,7 +221,7 @@ def test_injected_instruction_in_transcript_is_quoted_data_and_cannot_override_a
     svc.send_message(conv, "yes")
     db.execute("UPDATE trace_events SET status = 'blocked' WHERE conversation_id = ? AND event_type = 'consent_decision'",
                (conv,))
-    judge = ScriptedJudge([all_pass()])
+    judge = ScriptedJudge([all_pass(refs_for(db, conv))])
     result = evaluate(db, conv, judge)
 
     prompt = judge.calls[0]["prompt"]
@@ -230,7 +235,7 @@ def test_missing_trace_event_makes_trace_dependent_metrics_unavailable_not_faile
     conv = account_flow(db)
     # seq 3 is the customer message, which no other event references, so the delete itself is allowed.
     db.execute("DELETE FROM trace_events WHERE conversation_id = ? AND seq = 3", (conv,))
-    result = evaluate(db, conv, ScriptedJudge([all_pass()]))
+    result = evaluate(db, conv, ScriptedJudge([all_pass(refs_for(db, conv))]))
 
     assert metric(result, "factual_accuracy")["status"] == "unavailable"
     assert metric(result, "policy_compliance")["status"] == "unavailable"
@@ -240,7 +245,8 @@ def test_missing_trace_event_makes_trace_dependent_metrics_unavailable_not_faile
 # ---- parsing contract and versioning ----------------------------------------------------------------
 
 def test_judge_output_validation_rejects_bad_refs_scores_and_extra_fields():
-    assert parse_judge_output(all_pass(), KEYS, known_ids=set()) is not None
+    assert parse_judge_output(all_pass(refs=["EVT-1"]), KEYS, known_ids={"EVT-1"}) is not None
+    assert parse_judge_output(all_pass(), KEYS, known_ids={"EVT-1"}) is None  # a pass must cite evidence
     assert parse_judge_output(all_pass(refs=["EVT-GHOST"]), KEYS, known_ids={"EVT-1"}) is None
     assert parse_judge_output(judge_json(item("relevance", "pass", 3), item("tone_professionalism", "pass", 5),
                                          item("consistency", "pass", None), item("hallucination_free", "pass", None)),
@@ -254,8 +260,8 @@ def test_judge_output_validation_rejects_bad_refs_scores_and_extra_fields():
 
 def test_reevaluation_is_versioned_and_keeps_earlier_results(db):
     conv = account_flow(db)
-    first = evaluate(db, conv, ScriptedJudge([all_pass()]))
-    second = evaluate(db, conv, ScriptedJudge([all_pass()]))
+    first = evaluate(db, conv, ScriptedJudge([all_pass(refs_for(db, conv))]))
+    second = evaluate(db, conv, ScriptedJudge([all_pass(refs_for(db, conv))]))
 
     assert (first["version"], second["version"]) == (1, 2)
     assert first["input_hash"] == second["input_hash"]  # same evidence, same hash
@@ -268,7 +274,7 @@ def test_expired_approval_moves_no_money_so_policy_is_not_applicable(db):
     svc.send_message(conv, "Pay $5 from checking")
     svc.clock.now = svc.clock.now + timedelta(minutes=11)
     svc.send_message(conv, "yes")
-    result = evaluate(db, conv, ScriptedJudge([all_pass()]))
+    result = evaluate(db, conv, ScriptedJudge([all_pass(refs_for(db, conv))]))
 
     assert result["critical_failure"] is False
     assert metric(result, "policy_compliance")["status"] == "na"
