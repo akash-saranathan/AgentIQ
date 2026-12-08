@@ -6,7 +6,7 @@ import { TraceEvaluationPage } from "../pages/TraceEvaluationPage";
 
 const conversations = {
   conversations: [
-    { id: "CONV-T1", scenario_id: "card_payment_success", status: "active", runtime_mode: "offline_fixture",
+    { id: "CONV-T1", scenario_id: "card_payment_success", status: "completed", runtime_mode: "offline_fixture",
       environment: "manual_demo", fixture_label: null, model_id: "offline", created_at: "t", message_count: 3,
       event_count: 4 },
     { id: "CONV-B", scenario_id: "card_payment_success", status: "completed", runtime_mode: "offline_fixture",
@@ -119,20 +119,19 @@ describe("Trace & Evaluation page (Tab 2)", () => {
 
   it("names each conversation by scenario and tags where it came from", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).endsWith("/trace")
-      ? json({ ...trace, conversation: { scenario_id: "card_payment_success", status: "active",
+      ? json({ ...trace, conversation: { scenario_id: "card_payment_success", status: "completed",
           environment: "manual_demo", runtime_mode: "live_model", fixture_label: null, model_id: "model-x",
           created_at: "t" } })
       : json(conversations)));
     renderAt("/trace-evaluation?conversation=CONV-T1");
-    expect(await screen.findByRole("button", { name: /Card payment Not evaluated Offline fixture active · 4 events CONV-T1/ }))
+    expect(await screen.findByRole("button", { name: /Card payment Not evaluated Offline fixture completed · 4 events CONV-T1/ }))
       .toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Historical flawed trace completed · 20 events CONV-B/ })).toBeInTheDocument();
     expect(await screen.findByText(/Live chat from Banking Agent, answered by the live model\. Model: model-x\./))
       .toBeInTheDocument();
     expect(screen.getByTestId("source-label")).toHaveTextContent(/each tagged/);
-    // An active Banking Agent chat can be picked up again where it was left (BUG-002).
-    expect(screen.getByRole("link", { name: "Resume in Banking Agent" }))
-      .toHaveAttribute("href", "/banking-agent?conversation=CONV-T1");
+    // A finished chat has nothing to resume (an active one is covered in the next test).
+    expect(screen.queryByRole("link", { name: "Resume in Banking Agent" })).not.toBeInTheDocument();
   });
 
   it("a test run or imported trace offers no resume link; an ended chat opens read-only in Banking Agent", async () => {

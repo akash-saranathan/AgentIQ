@@ -50,14 +50,20 @@ const SIMPLIFIED_NOTE = "Approval needs agreement first: the Annotation Consiste
   "you then approve your own review, which freezes it, with its evidence, as an immutable gold record.";
 const CONSISTENCY_LINK = "/annotation-consistency";
 
-function Queue({ items, counts, selected }: {
+function Queue({ items, counts, selected, open, onToggle }: {
   items: ReviewQueueItem[];
   counts: ReviewCounts;
   selected: string | null;
+  open: boolean;
+  onToggle: () => void;
 }) {
   const [, setParams] = useSearchParams();
   return (
     <section className="agent-setup" aria-labelledby="queue-heading">
+      <button type="button" className="pane-toggle" aria-expanded={open}
+        aria-label={open ? "Hide review queue" : "Show review queue"} onClick={onToggle}>
+        <span aria-hidden="true">{open ? "‹" : "›"}</span>
+      </button>
       <h2 id="queue-heading" className="section-title">Review queue</h2>
       <p className="muted">
         {counts.approved} approved · {counts.submitted} submitted · {counts.draft} draft · {counts.not_started} not started
@@ -137,7 +143,7 @@ function Evidence({ detail }: { detail: CaseDetail }) {
       <ol className="review-transcript" aria-label="Transcript">
         {detail.messages.map((m) => (
           <li key={m.id} className={`review-message review-message--${m.actor}`}>
-            <span className="muted">{m.actor === "customer" ? "Customer" : "Assistant"}</span>
+            <span className="review-message__who">{m.actor === "customer" ? "Customer" : "Assistant"}</span>
             <p>{m.content}</p>
           </li>
         ))}
@@ -644,6 +650,8 @@ export function AnnotationPage() {
   };
   const view = params.get("view") === "gold" ? "gold" : "review";
   const [queue, setQueue] = useState<Awaited<ReturnType<typeof listReviewCases>> | null>(null);
+  // The review queue can be folded away to give the transcript and the rating form more room.
+  const [queueOpen, setQueueOpen] = useState(true);
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A failed case load is tied to the case it was for, so choosing another case clears it.
@@ -700,7 +708,7 @@ export function AnnotationPage() {
   };
 
   return (
-    <>
+    <div className={`annotation-page${view === "review" ? " agent-page" : ""}`}>
       <PageHeader title="Annotation & Gold" description="Rate completed conversations independently of the automated evaluation."
         meta={<SourceLabel>Cases: illustrative seeded examples plus your completed runs, each tagged with its source</SourceLabel>} />
       <nav className="view-switch" aria-label="Annotation views">
@@ -730,8 +738,9 @@ export function AnnotationPage() {
       {view === "review" && error ? <ErrorState title="Review unavailable" detail={error} retry /> : null}
       {view === "review" && !queue && !error ? <LoadingState label="Loading review queue…" /> : null}
       {view === "review" && queue ? (
-        <div className="review-layout">
-          <Queue items={queue.cases} counts={queue.counts} selected={selected} />
+        <div className={`review-layout${queueOpen ? "" : " review-layout--collapsed"}`}>
+          <Queue items={queue.cases} counts={queue.counts} selected={selected} open={queueOpen}
+            onToggle={() => setQueueOpen((open) => !open)} />
           {!selected ? (
             <EmptyState title="Select a case">
               <p>Choose a case to read its transcript and rate it.</p>
@@ -755,6 +764,6 @@ export function AnnotationPage() {
           ) : <LoadingState label="Loading case…" />}
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

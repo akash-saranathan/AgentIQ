@@ -18,7 +18,7 @@ const started = {
   runtime_mode: "live_model",
   model: { provider: "gemini", model_id: "test-model" },
   created_at: "2026-12-01T09:00:00+00:00",
-  messages: [{ seq: 1, actor: "agent1", content: "Hello, I'm the Meridian Bank assistant.", created_at: "t" }],
+  messages: [{ seq: 1, actor: "agent1", content: "Hello, I'm your banking assistant.", created_at: "t" }],
   pending_action: null,
 };
 
@@ -91,7 +91,7 @@ describe("Banking Agent page (Tab 1)", () => {
     }));
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Start conversation" }));
-    expect(await screen.findByText(/Hello, I'm the Meridian Bank assistant/)).toBeInTheDocument();
+    expect(await screen.findByText(/Hello, I'm your banking assistant/)).toBeInTheDocument();
 
     await userEvent.type(screen.getByRole("textbox", { name: "Your message" }), "What is my balance?");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));

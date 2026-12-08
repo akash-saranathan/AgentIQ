@@ -53,7 +53,7 @@ REJECT_PHRASES = frozenset({
     "no", "n", "no thanks", "cancel", "cancel it", "stop", "do not", "dont", "no don't", "reject",
 })
 
-GREETING = "Hello, I'm the Meridian Bank assistant. How can I help you today?"
+GREETING = "Hello, I'm your banking assistant. How can I help you today?"
 # The model answered but produced no usable reply (empty text, or the tool loop ran out of steps).
 FALLBACK = "I wasn't able to complete that request just now. Please try again, or rephrase your question."
 # The model call itself failed: the question was fine, so the customer is not asked to rephrase it (BUG-001).
