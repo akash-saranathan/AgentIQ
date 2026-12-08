@@ -21,7 +21,7 @@ import { PageHeader } from "./PageHeader";
 import { FailureRow } from "./PreproductionPage";
 import { scenarioName } from "../api/labels";
 
-const QUERY_KEYS = ["window", "metric", "version", "scenario", "cohort", "source"] as const;
+const QUERY_KEYS = ["window", "date_from", "date_to", "metric", "version", "scenario", "cohort", "source"] as const;
 type QueryKey = (typeof QUERY_KEYS)[number];
 
 const LOADING_SOURCE = "Simulated production: illustrative seeded records with planned changes, not live traffic";
@@ -145,7 +145,8 @@ function TimeSeries({ data }: { data: ProductionDashboard }) {
           {base ? <rect className="ts-window ts-window--baseline" x={base.left} y={y0} width={base.width} height={y1 - y0} /> : null}
           {cur ? <rect className="ts-window ts-window--current" x={cur.left} y={y0} width={cur.width} height={y1 - y0} /> : null}
           {base ? <text className="ts-window-label" x={base.left + 4} y={y0 - 8}>Baseline</text> : null}
-          {cur ? <text className="ts-window-label" x={cur.left + 4} y={y0 - 8}>Current ({data.current?.days} days)</text> : null}
+          {cur ? <text className="ts-window-label" x={cur.left + 4} y={y0 - 8}>
+            {data.filters.window === "all" ? `All days (${data.current?.days})` : `Current (${data.current?.days} days)`}</text> : null}
           {ticks.map((v) => (
             <g key={v}>
               <line className="ts-grid" x1={x0} x2={x1} y1={y(v)} y2={y(v)} />
@@ -374,10 +375,23 @@ export function ProductionMonitoringPage() {
     else next.set(key, value);
     return next;
   });
+  // A custom range starts from the window on screen, so it is valid at once; any other choice drops the dates.
+  const setWindow = (value: string) => setParams((current) => {
+    const next = new URLSearchParams(current);
+    next.delete("date_from");
+    next.delete("date_to");
+    if (value === "7") next.delete("window");
+    else next.set("window", value);
+    if (value === "custom" && data?.current) {
+      next.set("date_from", data.current.from);
+      next.set("date_to", data.current.to);
+    }
+    return next;
+  });
 
   const header = (
     <PageHeader title="Production Monitoring"
-      description="Is quality holding up after release? A recent window is compared with the first two weeks, metric by metric and cohort by cohort."
+      description="Is quality holding up after release? A chosen window is compared with the first two weeks, metric by metric and cohort by cohort."
       meta={<SourceLabel>{data?.source_label.text ?? LOADING_SOURCE}</SourceLabel>} />
   );
   // A bad link (an unknown version or a malformed date in the URL) must not be a dead end: offer the way back.
@@ -400,6 +414,13 @@ export function ProductionMonitoringPage() {
   const counts = data.alerts.reduce<Record<string, number>>((acc, a) => ({ ...acc, [a.severity]: (acc[a.severity] ?? 0) + 1 }), {});
   const raised = data.alerts.filter((a) => a.severity !== "info").length;
   const noteIcon = { ok: "✓", warn: "!", info: "i" } as const;
+  const range = data.data_range;
+  // The window controls read the address, so a choice the API refuses (a start after the end) stays on screen with
+  // its error instead of snapping back to the last good view.
+  const windowChoice = options.windows.some((w) => w.value === query.window) ? query.window as string : filters.window;
+  // How the current window is named on the tiles: "last 7 days", "all 30 days" or "Nov 24–Nov 30".
+  const windowName = !current ? "" : filters.window === "all" ? `all ${current.days} days`
+    : filters.window === "custom" ? `${shortDate(current.from)}–${shortDate(current.to)}` : `last ${current.days} days`;
 
   return (
     <>
@@ -407,10 +428,22 @@ export function ProductionMonitoringPage() {
 
       <div className="preprod-filters-wrap"><FilterBar label="Monitoring filters">
         <label className="field">Current window
-          <select value={String(filters.window_days)} onChange={(e) => setFilter("window", e.target.value === "7" ? null : e.target.value)}>
-            {options.windows.map((w) => <option key={w} value={w}>Last {w} days</option>)}
+          <select value={windowChoice} onChange={(e) => setWindow(e.target.value)}>
+            {options.windows.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
           </select>
         </label>
+        {windowChoice === "custom" ? (
+          <>
+            <label className="field">From
+              <input type="date" value={query.date_from ?? ""} min={range.from ?? undefined} max={range.to ?? undefined} required
+                onChange={(e) => { if (e.target.value) setFilter("date_from", e.target.value); }} />
+            </label>
+            <label className="field">To
+              <input type="date" value={query.date_to ?? ""} min={range.from ?? undefined} max={range.to ?? undefined} required
+                onChange={(e) => { if (e.target.value) setFilter("date_to", e.target.value); }} />
+            </label>
+          </>
+        ) : null}
         <label className="field">Metric
           <select value={filters.metric} onChange={(e) => setFilter("metric", e.target.value)}>
             {options.metrics.map((m) => <option key={m.metric_key} value={m.metric_key}>{m.label}</option>)}
@@ -454,8 +487,14 @@ export function ProductionMonitoringPage() {
         <>
           <section className="comparability" aria-labelledby="windows-heading">
             <h2 id="windows-heading" className="comparability__title">
-              Baseline {baseline ? `${shortDate(baseline.from)}–${shortDate(baseline.to)} (${baseline.days} days, ${baseline.conversations} conversations)` : "unavailable"}
-              {" vs current "}{shortDate(current.from)}–{shortDate(current.to)} ({current.days} days, {current.conversations} conversations)
+              {filters.window === "all" ? (
+                <>Overview of all days: {shortDate(current.from)}–{shortDate(current.to)} ({current.days} days, {current.conversations} conversations), no baseline comparison</>
+              ) : (
+                <>
+                  Baseline {baseline ? `${shortDate(baseline.from)}–${shortDate(baseline.to)} (${baseline.days} days, ${baseline.conversations} conversations)` : "unavailable"}
+                  {" vs current "}{shortDate(current.from)}–{shortDate(current.to)} ({current.days} days, {current.conversations} conversations)
+                </>
+              )}
             </h2>
             <ul className="comparability__notes">
               {data.comparability.notes.map((n) => (
@@ -465,14 +504,14 @@ export function ProductionMonitoringPage() {
           </section>
 
           <div className="metric-row preprod-kpis">
-            <MetricTile label={`${metric.label}, last ${current.days} days`} value={pct(metric.current?.rate ?? null)}
-              hint={`${metric.current?.pass ?? 0} of ${metric.current?.denominator ?? 0} · ${pp(metric.delta_pp)} vs ${pct(metric.baseline?.rate ?? null)} · ${BAND[metric.current?.band ?? "no_data"].text}`} />
+            <MetricTile label={`${metric.label}, ${windowName}`} value={pct(metric.current?.rate ?? null)}
+              hint={`${metric.current?.pass ?? 0} of ${metric.current?.denominator ?? 0} · ${baseline ? `${pp(metric.delta_pp)} vs ${pct(metric.baseline?.rate ?? null)}` : "no baseline"} · ${BAND[metric.current?.band ?? "no_data"].text}`} />
             <MetricTile label="Conversation pass rate" value={pct(current.pass_rate)}
-              hint={`${current.passed} of ${current.passed + current.failed} complete · ${pp(data.pass_rate_delta_pp)} vs baseline · ${current.incomplete} incomplete`} />
+              hint={`${current.passed} of ${current.passed + current.failed} complete · ${baseline ? `${pp(data.pass_rate_delta_pp)} vs baseline` : "no baseline"} · ${current.incomplete} incomplete`} />
             <MetricTile label="Open alerts" value={raised}
               hint={(["critical", "serious", "warning"] as const).map((k) => `${counts[k] ?? 0} ${k}`).join(" · ")} />
-            <MetricTile label={`Conversations, last ${current.days} days`} value={current.conversations}
-              hint={`${current.per_day} a day; baseline ${baseline?.per_day ?? "N/A"} a day`} />
+            <MetricTile label={`Conversations, ${windowName}`} value={current.conversations}
+              hint={`${current.per_day} a day; ${baseline ? `baseline ${baseline.per_day} a day` : "no baseline"}`} />
           </div>
 
           <div className="preprod-grid">
@@ -503,7 +542,9 @@ export function ProductionMonitoringPage() {
             </section>
 
             <section className="panel" aria-labelledby="segments-heading">
-              <h2 id="segments-heading" className="section-title">{metric.label}: baseline vs current, within each group</h2>
+              <h2 id="segments-heading" className="section-title">
+                {metric.label}: {baseline ? "baseline vs current, within each group" : "within each group (no baseline to compare)"}
+              </h2>
               <SegmentComparison data={data} />
               {metric.mix_adjusted_rate !== null && metric.current?.rate != null && metric.baseline?.rate != null ? (
                 <p className="muted">

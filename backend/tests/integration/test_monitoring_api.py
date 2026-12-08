@@ -179,10 +179,49 @@ def test_filters_recompute_without_moving_the_windows(seeded):
     assert none["current"] is None and none["alerts"] == [] and none["series"] == []
     assert none["source_label"]["kind"] == "executed"
 
-    for bad in ("window=30", "cohort=vip", "metric=speed", "source=live"):
+    for bad in ("window=30", "cohort=vip", "metric=speed", "source=live", "window=custom",
+                "window=custom&date_from=2026-11-20", "window=custom&date_from=20-11-2026&date_to=2026-11-25",
+                "window=custom&date_from=2026-11-25&date_to=2026-11-20",
+                "window=custom&date_from=2027-01-01&date_to=2027-01-31"):
         r = client.get(f"/api/analytics/production?{bad}")
-        assert r.status_code == 422 and r.json()["detail"]["code"] == "FILTER_INVALID"
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "FILTER_INVALID", bad
     assert client.get("/api/analytics/production/failures?period=later").status_code == 422
+    assert "runs from 2026-11-06 to 2026-12-05" in client.get(
+        "/api/analytics/production/failures?window=custom&date_from=2027-01-01&date_to=2027-01-31").json()["detail"]["message"]
+
+
+def test_the_current_window_can_be_21_days_all_days_or_a_custom_range(seeded):
+    client, path, *_ = seeded
+    body = client.get("/api/analytics/production").json()
+    assert [w["value"] for w in body["options"]["windows"]] == ["7", "14", "21", "all", "custom"]
+    assert body["filters"]["window"] == "7" and body["filters"]["date_from"] is None
+
+    three = client.get("/api/analytics/production?window=21").json()
+    assert (three["current"]["from"], three["current"]["days"]) == ("2026-11-15", 21)
+    assert (three["baseline"]["from"], three["baseline"]["to"], three["baseline"]["days"]) == ("2026-11-06", "2026-11-14", 9)
+    assert any(n["text"].startswith("The baseline is shortened to 9 days") for n in three["comparability"]["notes"])
+
+    overview = client.get("/api/analytics/production?window=all").json()
+    assert overview["baseline"] is None and overview["current"]["days"] == 30
+    assert overview["current"]["conversations"] == len(_rows(path))
+    assert overview["metric"]["delta_pp"] is None and overview["pass_rate_delta_pp"] is None
+    assert overview["comparability"]["notes"][0]["text"].startswith("All days is an overview")
+    assert all("baseline" not in a["summary"] for a in overview["alerts"])
+    assert client.get("/api/analytics/production/failures?window=all&period=baseline").json()["period"] is None
+
+    # A custom range: the dates count, a preset's dates are ignored, and the failures behind it stay inside it.
+    q = "window=custom&date_from=2026-11-24&date_to=2026-11-30"
+    custom = client.get(f"/api/analytics/production?{q}").json()
+    assert (custom["current"]["from"], custom["current"]["to"], custom["current"]["days"]) == ("2026-11-24", "2026-11-30", 7)
+    assert (custom["baseline"]["from"], custom["baseline"]["to"]) == ("2026-11-06", "2026-11-19")
+    assert (custom["filters"]["date_from"], custom["filters"]["date_to"]) == ("2026-11-24", "2026-11-30")
+    inside = [r for r in _rows(path) if "2026-11-24" <= r["run_date"] <= "2026-11-30"]
+    assert custom["current"]["conversations"] == len(inside)
+    drill = client.get(f"/api/analytics/production/failures?{q}&metric=factual_accuracy").json()
+    assert drill["count"] == custom["metric"]["current"]["fail"] == len(drill["failures"])  # the selected metric
+    assert all("2026-11-24" <= f["run_date"] <= "2026-11-30" for f in drill["failures"])
+    ignored = client.get("/api/analytics/production?window=14&date_from=2026-11-24&date_to=2026-11-30").json()
+    assert ignored["current"]["from"] == "2026-11-22" and ignored["filters"]["date_from"] is None
 
 
 def test_an_alert_opens_exactly_the_failures_behind_it(seeded):

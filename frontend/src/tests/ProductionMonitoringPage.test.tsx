@@ -27,6 +27,9 @@ function point(i: number, rate: number | null, over: Partial<SeriesPoint> = {}):
       partial: i < 6 }, ...over };
 }
 
+const WINDOWS = [{ value: "7", label: "Last 7 days" }, { value: "14", label: "Last 14 days" }, { value: "21", label: "Last 21 days" },
+  { value: "all", label: "All days (overview, no baseline)" }, { value: "custom", label: "Custom range" }];
+
 const ALERTS: Alert[] = [
   { id: "critical:CONV-9", severity: "critical", kind: "critical_incident", metric_key: "policy_compliance",
     title: "P-001 critical incident", summary: "Money moved without a valid customer approval in SP-0324.",
@@ -49,9 +52,10 @@ const ALERTS: Alert[] = [
 
 function dashboard(over: Partial<ProductionDashboard> = {}): ProductionDashboard {
   return {
-    filters: { window_days: 7, agent_version: null, scenario_id: null, cohort: null, source: "seeded", metric: "factual_accuracy" },
+    filters: { window: "7", window_days: 7, date_from: null, date_to: null, agent_version: null, scenario_id: null, cohort: null,
+      source: "seeded", metric: "factual_accuracy" },
     options: { agent_versions: ["assistant-1.1"], scenarios: ["dispute_pending_charge"], cohorts: ["normal", "abnormal"],
-      sources: ["seeded"], windows: [7, 14], metrics: KEYS.map(([k, l]) => ({ metric_key: k, label: l })) },
+      sources: ["seeded"], windows: WINDOWS, metrics: KEYS.map(([k, l]) => ({ metric_key: k, label: l })) },
     source_label: { kind: "seeded", text: "Simulated production: illustrative seeded records with planned changes, not live traffic" },
     data_range: { from: "2026-11-06", to: "2026-11-15" },
     baseline: window("2026-11-06", "2026-11-08", 3),
@@ -202,6 +206,59 @@ describe("Production Monitoring (Tab 7)", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Plot this metric" }));
     expect(screen.getByLabelText("URL")).toHaveTextContent("metric=hallucination_free");
+  });
+
+  it("offers a custom range that starts from the window on screen, keeps it in the URL and asks the API for it", async () => {
+    const fetchMock = stub((url) => {
+      if (url.includes("date_from=2026-11-12&date_to=2026-11-10")) {
+        return json({ detail: { code: "FILTER_INVALID", message: "The start date is after the end date." } }, 422);
+      }
+      if (url.includes("window=custom")) {
+        const from = new URL(url, "http://x").searchParams.get("date_from") as string;
+        const to = new URL(url, "http://x").searchParams.get("date_to") as string;
+        return json(dashboard({ filters: { ...dashboard().filters, window: "custom", window_days: 3, date_from: from, date_to: to },
+          current: window(from, to, 3) }));
+      }
+      return dashboardOnly()(url);
+    });
+    renderAt("/production-monitoring?cohort=abnormal");
+    await screen.findByRole("region", { name: /Alerts/ });
+    expect(screen.queryByLabelText("From")).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Current window"), "custom");
+    expect(screen.getByLabelText("URL")).toHaveTextContent("?cohort=abnormal&window=custom&date_from=2026-11-09&date_to=2026-11-15");
+    expect(screen.getByLabelText("From")).toHaveValue("2026-11-09");
+    expect(screen.getByLabelText("To")).toHaveAttribute("max", "2026-11-15");
+
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-11-12" } });
+    expect(await screen.findByText(/Nov 12–Nov 15 \(3 days/)).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([u]) => String(u)))
+      .toContain("/api/analytics/production?window=custom&date_from=2026-11-12&date_to=2026-11-15&cohort=abnormal");
+    expect(screen.getByText("Factual accuracy, Nov 12–Nov 15")).toBeInTheDocument();
+
+    // A start after the end is refused by the API; the choice stays on screen with the reason.
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-11-10" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("The start date is after the end date.");
+    expect(screen.getByLabelText("To")).toHaveValue("2026-11-10");
+
+    // Any other choice drops the dates.
+    await userEvent.selectOptions(screen.getByLabelText("Current window"), "21");
+    expect(screen.getByLabelText("URL")).toHaveTextContent(/^\?cohort=abnormal&window=21$/);
+  });
+
+  it("shows All days as an overview with no baseline comparison", async () => {
+    stub(dashboardOnly(dashboard({ baseline: null, metric: { ...dashboard().metric, baseline: null, delta_pp: null },
+      pass_rate_delta_pp: null, filters: { ...dashboard().filters, window: "all", window_days: 10 },
+      current: window("2026-11-06", "2026-11-15", 10),
+      comparability: { comparable: false, notes: [{ level: "info", text: "All days is an overview of the whole dataset: there is no baseline, so nothing is compared." }] } })));
+    renderAt("/production-monitoring?window=all");
+
+    expect(await screen.findByRole("heading", { name: /Overview of all days: Nov 6–Nov 15 \(10 days, 120 conversations\), no baseline comparison/ }))
+      .toBeInTheDocument();
+    expect(screen.getByLabelText("Current window")).toHaveValue("all");
+    expect(screen.getByText("Factual accuracy, all 10 days")).toBeInTheDocument();
+    expect(screen.getAllByText(/no baseline/).length).toBeGreaterThan(1);
+    expect(screen.getByRole("heading", { name: "Factual accuracy: within each group (no baseline to compare)" })).toBeInTheDocument();
   });
 
   it("opens the failures behind an alert with links to each record", async () => {

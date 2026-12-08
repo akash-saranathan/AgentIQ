@@ -164,7 +164,7 @@ Limits per UTC day: 20 live runs; per run: 40 model calls and 8 minutes.
 
 Pre-production: 320 scripted conversations over two assistant versions. Simulated production: 385 scripted conversations over 30 days with planned changes. Both are evaluated by the real evaluator; both are labelled illustrative on every screen.
 
-Thresholds (`thresholds-1.0`, demo values, not a bank's criteria): pass rate per metric is healthy at or above the first number and a hard breach below the second. Factual accuracy 95 / 90 %, hallucination-free 98 / 95 %, all others 90 / 85 %. A group needs at least 20 conversations before its rate is judged. Monitoring compares the last 7 or 14 days with the first 14 days.
+Thresholds (`thresholds-1.0`, demo values, not a bank's criteria): pass rate per metric is healthy at or above the first number and a hard breach below the second. Factual accuracy 95 / 90 %, hallucination-free 98 / 95 %, all others 90 / 85 %. A group needs at least 20 conversations before its rate is judged. Monitoring compares a current window (the last 7, 14 or 21 days, or a custom range) with the first 14 days, shortened so it ends before the current window; "All days" shows the whole span with no baseline.
 
 ### System
 

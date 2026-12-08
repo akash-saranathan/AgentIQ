@@ -222,10 +222,11 @@ export interface Alert {
 }
 
 export interface ProductionDashboard {
-  filters: { window_days: number; agent_version: string | null; scenario_id: string | null; cohort: string | null;
-    source: string; metric: string };
-  options: { agent_versions: string[]; scenarios: string[]; cohorts: string[]; sources: string[]; windows: number[];
-    metrics: { metric_key: string; label: string }[] };
+  /** window: "7" | "14" | "21" | "all" | "custom"; window_days is the length of the current window as shown. */
+  filters: { window: string; window_days: number | null; date_from: string | null; date_to: string | null;
+    agent_version: string | null; scenario_id: string | null; cohort: string | null; source: string; metric: string };
+  options: { agent_versions: string[]; scenarios: string[]; cohorts: string[]; sources: string[];
+    windows: { value: string; label: string }[]; metrics: { metric_key: string; label: string }[] };
   source_label: { kind: "seeded" | "executed" | "mixed"; text: string };
   data_range: { from: string | null; to: string | null };
   baseline: ProdWindow | null;
@@ -241,7 +242,8 @@ export interface ProductionDashboard {
   note: string;
 }
 
-export type ProductionQuery = Partial<Record<"window" | "metric" | "version" | "scenario" | "cohort" | "source", string>>;
+export type ProductionQuery = Partial<Record<"window" | "date_from" | "date_to" | "metric" | "version" | "scenario" | "cohort" |
+  "source", string>>;
 
 export const seedProduction = () => request<{ built: number; seeded_conversations: number }>(
   "/api/analytics/production/seed", "POST");
