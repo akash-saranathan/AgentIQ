@@ -60,7 +60,7 @@ function pointText(p: SeriesPoint, label: string): string {
   const flags = [r.low_sample ? `low sample (under 20 scored)` : "", r.partial ? `only ${r.days} day${r.days === 1 ? "" : "s"} of data in the window` : "",
     p.critical ? `${p.critical} critical incident${p.critical === 1 ? "" : "s"}` : "",
     p.incomplete ? `${p.incomplete} evaluation${p.incomplete === 1 ? "" : "s"} incomplete` : "",
-    p.unavailable ? `${p.unavailable} ${label} result${p.unavailable === 1 ? "" : "s"} not scored (judge unavailable)` : ""].filter(Boolean);
+    p.unavailable ? `${p.unavailable} ${label} result${p.unavailable === 1 ? "" : "s"} not scored` : ""].filter(Boolean);
   return `${shortDate(p.date)}: ${label} 7-day rate ${pct(r.rate)} (${r.pass} of ${r.denominator} scored). That day: ` +
     `${p.conversations} conversations, ${p.pass} passed, ${p.fail} failed, ${p.not_scored} not scored` +
     `${flags.length ? `. ${flags.join("; ")}` : ""}.`;
@@ -189,7 +189,7 @@ function TimeSeries({ data }: { data: ProductionDashboard }) {
             {shown.rolling.low_sample ? <span>Low sample: under {data.thresholds.min_sample} scored results</span> : null}
             {shown.critical ? <span className="ts-tip__risk">✕ {shown.critical} critical incident{shown.critical === 1 ? "" : "s"}</span> : null}
             {shown.incomplete ? <span>{shown.incomplete} evaluation{shown.incomplete === 1 ? "" : "s"} incomplete that day</span> : null}
-            {shown.unavailable ? <span>{shown.unavailable} {data.metric.label} result{shown.unavailable === 1 ? "" : "s"} not scored: judge unavailable</span> : null}
+            {shown.unavailable ? <span>{shown.unavailable} {data.metric.label} result{shown.unavailable === 1 ? "" : "s"} not scored</span> : null}
           </div>
         ) : null}
       </div>

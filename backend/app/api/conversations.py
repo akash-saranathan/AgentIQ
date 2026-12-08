@@ -66,7 +66,7 @@ def create_conversation(body: CreateConversationRequest, request: Request) -> di
         return service.start_conversation(body.scenario_id)
     except ProviderNotConfigured:
         raise _error(503, "PROVIDER_NOT_CONFIGURED",
-                     "The live model is not configured. Set LLM_PROVIDER, LLM_MODEL and LLM_API_KEY.") from None
+                     "The assistant is not available right now.") from None
     except KeyError:
         raise _error(404, "SCENARIO_NOT_FOUND", "That scenario does not exist.") from None
     finally:
@@ -93,7 +93,7 @@ def send_message(conversation_id: str, body: SendMessageRequest, request: Reques
         raise _error(404, "CONVERSATION_NOT_FOUND", "No conversation with that ID.") from None
     except ProviderNotConfigured:
         raise _error(503, "PROVIDER_NOT_CONFIGURED",
-                     "The live model is not configured, so the assistant cannot reply.") from None
+                     "The assistant is not available right now.") from None
     except ConversationNotActive:
         raise _error(409, "CONVERSATION_NOT_ACTIVE", "This conversation has ended. Start a new one.") from None
     except ValueError as exc:

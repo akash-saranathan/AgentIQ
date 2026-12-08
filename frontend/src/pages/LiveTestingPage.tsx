@@ -19,6 +19,7 @@ import {
   type TestRun,
 } from "../api/testRuns";
 import { ChatBubble, EmptyState, ErrorState, LoadingState, SourceLabel, StatusPill, type Tone } from "../components/shared";
+import { RevealText } from "../components/Reply";
 import { PageHeader } from "./PageHeader";
 
 const EVENT_TYPES: RunEvent["type"][] = ["run_started", "stage", "message", "tool_started", "tool_finished",
@@ -36,7 +37,16 @@ function RunStatus({ run }: { run: TestRun }) {
 }
 
 /** The live view of one run. Stored events are loaded first (so a refresh shows everything), then new ones stream. */
-function RunView({ runId, onFinished }: { runId: string; onFinished: () => void }) {
+export type RunSummary = {
+  status: string;
+  stopText: string;
+  errorCode: string | null;
+  verdict: string | null;
+  claim: string | null;
+  conversationId: string | null;
+};
+
+function RunView({ runId, onFinished, onSummary }: { runId: string; onFinished: () => void; onSummary: (s: RunSummary | null) => void }) {
   const [run, setRun] = useState<TestRun | null>(null);
   const [events, setEvents] = useState<Map<number, RunEvent>>(new Map());
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +55,8 @@ function RunView({ runId, onFinished }: { runId: string; onFinished: () => void 
   const end = useRef<HTMLDivElement>(null);
   const onFinishedRef = useRef(onFinished);
   useEffect(() => { onFinishedRef.current = onFinished; }, [onFinished]);
+  const onSummaryRef = useRef(onSummary);
+  useEffect(() => { onSummaryRef.current = onSummary; }, [onSummary]);
 
   useEffect(() => {
     let active = true;
@@ -85,7 +97,34 @@ function RunView({ runId, onFinished }: { runId: string; onFinished: () => void 
   }, [running]);
 
   const ordered = [...events.values()].sort((a, b) => a.seq - b.seq);
-  useEffect(() => { end.current?.scrollIntoView?.({ block: "nearest" }); }, [ordered.length]);
+  // Messages and tool steps appear one at a time, like a chat, even when the run (or a stored run) has already
+  // produced them all: each one waits a moment after the previous one is shown.
+  const paced = ordered.filter((e) => e.type === "message" || e.type === "tool_finished");
+  const [shown, setShown] = useState(0);
+  const visible = paced.slice(0, shown);
+  useEffect(() => {
+    if (shown >= paced.length) return;
+    const next = paced[shown];
+    const wait = shown === 0 ? 300 : next.type === "message" ? 1000 : 500;
+    const timer = setTimeout(() => setShown((n) => n + 1), wait);
+    return () => clearTimeout(timer);
+  }, [shown, paced]);
+  // Keep the newest message in view by scrolling the log box only, never the page.
+  useEffect(() => {
+    const box = end.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [visible.length]);
+
+  const finalEvent = ordered.find((e) => e.type === "run_terminal")?.data;
+  const finalVerdict = ordered.find((e) => e.type === "evaluation_finished")?.data.verdict;
+  const done = Boolean(finalEvent) && shown >= paced.length;
+  const stopText = finalEvent ? STOP_REASON_TEXT[text(finalEvent.stop_reason)] ?? text(finalEvent.stop_reason) : "";
+  const verdict = finalVerdict ? text(finalVerdict) : null;
+  useEffect(() => {
+    if (!done || !run) { onSummaryRef.current(null); return; }
+    onSummaryRef.current({ status: run.status, stopText, errorCode: run.error_code ?? null, verdict,
+      claim: run.customer_claim ?? null, conversationId: run.conversation_id ?? null });
+  }, [done, run, stopText, verdict]);
 
   if (error) return <ErrorState title="Run unavailable" detail={error} />;
   if (!run) return <LoadingState label="Loading run…" />;
@@ -94,7 +133,6 @@ function RunView({ runId, onFinished }: { runId: string; onFinished: () => void 
   const terminal = ordered.find((e) => e.type === "run_terminal")?.data;
   const lastStage = [...ordered].reverse().find((e) => e.type === "stage");
   const turns = ordered.filter((e) => e.type === "message" && e.data.speaker === "customer" && e.data.delivered).length;
-  const evaluation = ordered.find((e) => e.type === "evaluation_finished")?.data;
   const elapsed = seconds(run.started_at, FINAL.includes(run.status) ? run.finished_at : now);
   const offline = run.run_mode === "offline_fixture";
   const evaluating = ordered.some((e) => e.type === "evaluation_started");
@@ -125,9 +163,7 @@ function RunView({ runId, onFinished }: { runId: string; onFinished: () => void 
           {text(started.config_name) || run.run_ref} · run {run.position}
         </h2>
         <RunStatus run={run} />
-        <SourceLabel>{offline
-          ? "Offline replay: scripted messages, not a live conversation"
-          : `Live model · customer ${text(started.customer_model) || "…"} · assistant ${text(started.agent_model) || "…"}`}</SourceLabel>
+        {offline ? <SourceLabel>Offline replay: scripted messages, not a live conversation</SourceLabel> : null}
       </div>
       <p className="muted live-run__meta" aria-live="polite">
         {running ? (lastStage ? text(lastStage.data.label) : "Waiting to start") : "Finished"} · {turns} customer
@@ -148,15 +184,19 @@ function RunView({ runId, onFinished }: { runId: string; onFinished: () => void 
         </button>
       ) : null}
 
-      <div className="transcript live-run__log" role="log" aria-label="Conversation">
-        {ordered.map((e) => {
+      <div ref={end} className="transcript live-run__log" role="log" aria-label="Conversation">
+        {visible.map((e) => {
           if (e.type === "message") {
             const delivered = e.data.delivered !== false;
+            const fromCustomer = e.data.speaker === "customer";
+            // Test customer on the right, banking assistant on the left, as in Banking Agent.
             return (
-              <ChatBubble key={e.id} numbered actor={e.data.speaker === "customer" ? "agent2" : "agent1"}>
-                {text(e.data.text)}
-                {!delivered ? <div className="muted">Not sent: {text(e.data.note)}</div> : null}
-              </ChatBubble>
+              <div key={e.id} className={`live-turn ${fromCustomer ? "live-turn--end" : "live-turn--start"}`}>
+                <ChatBubble numbered actor={fromCustomer ? "agent2" : "agent1"}>
+                  <RevealText text={text(e.data.text)} />
+                  {!delivered ? <div className="muted">Not sent: {text(e.data.note)}</div> : null}
+                </ChatBubble>
+              </div>
             );
           }
           if (e.type === "tool_finished") {
@@ -172,35 +212,10 @@ function RunView({ runId, onFinished }: { runId: string; onFinished: () => void 
           }
           return null;
         })}
-        <div ref={end} />
+        {running && !terminal ? (
+          <div className="live-run__typing muted" aria-live="polite">Waiting for the next message…</div>
+        ) : null}
       </div>
-
-      {terminal ? (
-        <div className="live-run__result" role="status">
-          <p>
-            <strong>{run.status === "completed" ? "Completed" : run.status === "stopped" ? "Stopped" : "Failed"}:</strong>{" "}
-            {STOP_REASON_TEXT[text(terminal.stop_reason)] ?? text(terminal.stop_reason)}
-            {run.error_code ? ` (${run.error_code})` : ""}.
-          </p>
-          {run.customer_claim ? (
-            <p className="muted">The test customer claimed: {run.customer_claim.replace("_", " ")}. This is its claim; the evaluation decides the result.</p>
-          ) : null}
-          {evaluation ? (
-            evaluation.verdict ? (
-              <p>Evaluation: <StatusPill tone={VERDICT_TONE[text(evaluation.verdict)] ?? "neutral"}>{text(evaluation.verdict)}</StatusPill>
-                {" "}<span className="muted">judge: {text(evaluation.judge_mode).replace(/_/g, " ")}</span></p>
-            ) : <p>The evaluation could not be completed.</p>
-          ) : (
-            <p className="muted">Not evaluated{run.stop_reason === "cancelled" ? " (stopped runs make no further model calls)" : ""}. You can evaluate it in Trace &amp; Evaluation.</p>
-          )}
-          {run.conversation_id ? (
-            <p className="live-run__links">
-              <Link className="button button--secondary button--small" to={`/trace-evaluation?conversation=${encodeURIComponent(run.conversation_id)}`}>Open trace and evaluation</Link>
-              <Link className="button button--secondary button--small" to={`/annotation?case=${encodeURIComponent(run.conversation_id)}`}>Review in Annotation</Link>
-            </p>
-          ) : null}
-        </div>
-      ) : null}
     </section>
   );
 }
@@ -255,6 +270,8 @@ export function LiveTestingPage() {
   const [detail, setDetail] = useState<ConfigDetail | null>(null);
   const [version, setVersion] = useState<number | null>(params.get("version") ? Number(params.get("version")) : null);
   const [mode, setMode] = useState<RunMode>("live_model");
+  const [setupOpen, setSetupOpen] = useState(true);
+  const [summary, setSummary] = useState<RunSummary | null>(null);
   const [runs, setRuns] = useState(1);
   const [batch, setBatch] = useState<TestBatch | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -367,14 +384,18 @@ export function LiveTestingPage() {
   const shownBatch = batch && batch.batch_id === batchId ? batch : null;
 
   return (
-    <>
+    <div className="agent-page live-page banking-chat">
       <PageHeader
         title="Live Testing"
         description={description}
-        meta={<SourceLabel>{options.live_available ? `Live model: ${options.agent_model}` : "Live model: not configured"}</SourceLabel>}
       />
-      <div className="agent-layout live-layout">
+      <div className={`agent-layout live-layout${setupOpen ? "" : " agent-layout--collapsed"}`}>
         <section className="agent-setup" aria-labelledby="setup-heading">
+          <button type="button" className="pane-toggle" aria-expanded={setupOpen}
+            aria-label={setupOpen ? "Hide run setup" : "Show run setup"}
+            onClick={() => setSetupOpen((open) => !open)}>
+            <span aria-hidden="true">{setupOpen ? "‹" : "›"}</span>
+          </button>
           <h2 id="setup-heading" className="section-title">Run setup</h2>
           {configs.length === 0 ? (
             <EmptyState title="No test customers yet">
@@ -399,7 +420,7 @@ export function LiveTestingPage() {
                 <label className="studio-choice">
                   <input type="radio" name="mode" checked={mode === "live_model"} disabled={!options.live_available}
                     onChange={() => setMode("live_model")} />
-                  <span>Live model{options.live_available ? "" : " (not configured)"}</span>
+                  <span>Live{options.live_available ? "" : " (not configured)"}</span>
                 </label>
                 <label className="studio-choice">
                   <input type="radio" name="mode" checked={mode === "offline_fixture"} disabled={!offlineAllowed}
@@ -451,7 +472,7 @@ export function LiveTestingPage() {
         </section>
 
         {runId ? (
-          <RunView key={runId} runId={runId} onFinished={() => {
+          <RunView key={runId} runId={runId} onSummary={setSummary} onFinished={() => {
             refreshLists();
             if (batchId) getBatch(batchId).then(setBatch).catch(() => undefined);
           }} />
@@ -461,6 +482,28 @@ export function LiveTestingPage() {
           </EmptyState>
         )}
 
+        <div className="live-side">
+        {summary && summary.verdict === "PASS" ? (
+          <section className="agent-side live-result" aria-labelledby="result-heading" role="status">
+            <h2 id="result-heading" className="section-title">Result</h2>
+            <p>
+              <strong>{summary.status === "completed" ? "Completed" : summary.status === "stopped" ? "Stopped" : "Failed"}:</strong>{" "}
+              {summary.stopText}{summary.errorCode ? ` (${summary.errorCode})` : ""}.
+            </p>
+            {summary.claim ? <p className="muted">The test customer said: {summary.claim.replace(/_/g, " ")}.</p> : null}
+            <p>
+              Evaluation: {summary.verdict
+                ? <StatusPill tone={VERDICT_TONE[summary.verdict] ?? "neutral"}>{summary.verdict}</StatusPill>
+                : <span className="muted">not evaluated</span>}
+            </p>
+            {summary.conversationId ? (
+              <div className="live-run__links">
+                <Link className="button button--small" to={`/trace-evaluation?conversation=${encodeURIComponent(summary.conversationId)}`}>Open trace and evaluation</Link>
+                <Link className="button button--secondary button--small" to={`/annotation?case=${encodeURIComponent(summary.conversationId)}`}>Review in Annotation</Link>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
         {shownBatch ? (
           <BatchPanel batch={shownBatch} selectedRun={runId}
             onSelect={(id) => show(shownBatch.batch_id, id)}
@@ -472,7 +515,8 @@ export function LiveTestingPage() {
               repeats until the customer is done, the exchange limit is reached, or you press Stop. The run is then evaluated.</p>
           </aside>
         )}
+        </div>
       </div>
-    </>
+    </div>
   );
 }
