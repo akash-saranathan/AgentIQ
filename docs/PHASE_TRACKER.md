@@ -31,7 +31,7 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 14 | Final delivery and documentation | — | ✅ Done | 24 / 24 | 13 | No |
 | 15 | Evaluation accuracy and UI/UX refinement | All | ✅ Done | 66 / 66 | 5–14 | Judge reruns (owner's go-ahead) |
 
-**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) is built and verified offline on branch `eval-ui-refinement`, not yet pushed: evaluation logic eval-2.0, all seven screens refined, browser suite 29 passed (1 skipped by design). Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 556 of 562 sub-tasks done (99%). Open: 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
+**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) is built and verified offline and pushed as branch `phase-15-eval-ui-refinement` (2026-12-07): evaluation logic eval-2.0, all seven screens refined, browser suite 29 passed (1 skipped by design). Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 556 of 562 sub-tasks done (99%). Open: 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
 
 **Order:** 9 (chosen by the owner) → 10 → 11 → 12 → 13 → 14, all done. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -49,9 +49,9 @@ This file is the single place to see what is done and what is not. Every piece o
 
 ## Current work
 **Now:** BUG-001, BUG-002 and BUG-003 from the owner's manual testing are fixed (2026-12-07); the owner is testing them by hand. Production Monitoring now offers 7, 14 and 21 days, all days and a custom range. Two agent-quality findings from the live checks wait for the owner's decision.
-**Next:** the owner's review of Phase 15 and the go-ahead to push its branch; the owner's decisions below; optional stretch items.
+**Next:** the owner's review of Phase 15 and its pull request; the owner's decisions below; optional stretch items.
 
-- [ ] Pull request from `eval-ui-refinement` into `main` (Phase 15): waiting for the owner's go-ahead. The branch is built on `annotation-form-layout`, `monitoring-custom-window` and `bug-003-tab-memory`, so merge those first or review it as one
+- [ ] Pull request from `phase-15-eval-ui-refinement` into `main` (Phase 15): branch pushed 2026-12-07; pull request not opened yet. The branch is built on `annotation-form-layout`, `monitoring-custom-window` and `bug-003-tab-memory`, so merge those first or review it as one
 - [ ] Annotation: after the reveal, the comparison sits at the bottom of the narrow review column, so the rest of the page is empty when scrolled to it. Consider showing it under the transcript (layout only; the owner's call)
 - [ ] Owner: evaluating the executed live runs again with eval-2.0 calls the judge model (5 runs on the demo database); the illustrative data can be re-evaluated offline from either dashboard
 
@@ -82,7 +82,7 @@ This file is the single place to see what is done and what is not. Every piece o
 Finished tasks, newest first.
 
 **2026-12-07**
-- [x] Phase 15: evaluation accuracy and UI/UX refinement (owner's brief), 66 tasks, branch `eval-ui-refinement` (D-124, D-125, D-126)
+- [x] Phase 15: evaluation accuracy and UI/UX refinement (owner's brief), 66 tasks, branch `phase-15-eval-ui-refinement` (D-124, D-125, D-126)
   - [x] 15.1–15.4 evaluation engine eval-2.0, judge rubric-2.0, re-evaluation of the illustrative data, dashboard calculations and insights
   - [x] 15.5–15.6 shared components and the Trace & Evaluation redesign; Annotation & Gold comparison
   - [x] 15.7 Test Agent Studio and Live Testing

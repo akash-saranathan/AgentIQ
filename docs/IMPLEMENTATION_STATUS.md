@@ -23,7 +23,7 @@ Live-verification blockers are recorded as BLOCKED, never VERIFIED. See `docs/IM
 | 12 | End-to-end integration and polish | VERIFIED (offline and live) | Optional | Backend 257; Vitest 53; Playwright 28 incl. 3 connected-path tests; 8 audit findings fixed. Live 2026-12-06: five flows PASS, Tab 1 chat → gold. |
 | 13 | Testing, security, performance | VERIFIED (offline) | Opt-in | Backend 265; Vitest 59; Playwright 29 (1 skipped by design); security and failure cases mapped to tests; API 6–121 ms on 708 conversations. Live smoke test passed 2026-12-06 (6 calls). |
 | 14 | Final delivery and documentation | VERIFIED (offline) | Evidence only | README, data dictionary, demo script, 12 screenshots; backend 266, Vitest 61, Playwright 29 (1 skipped by design). Clean-clone rehearsal passed 2026-12-06. Live items closed 2026-12-06. |
-| 15 | Evaluation accuracy and UI/UX refinement | VERIFIED (offline) | Judge reruns (owner's go-ahead) | eval-2.0 / rubric-2.0; all seven screens refined; backend 316 (1 skipped), Vitest 82, Playwright 29 (1 skipped by design) on a scratch database; screenshots `phase15-*` and refreshed Phase 3, 7–11 images. Not yet pushed. |
+| 15 | Evaluation accuracy and UI/UX refinement | VERIFIED (offline) | Judge reruns (owner's go-ahead) | eval-2.0 / rubric-2.0; all seven screens refined; backend 316 (1 skipped), Vitest 82, Playwright 29 (1 skipped by design) on a scratch database; screenshots `phase15-*` and refreshed Phase 3, 7–11 images. Pushed as branch `phase-15-eval-ui-refinement`. |
 
 ---
 
@@ -716,7 +716,7 @@ Dashboards already count only the latest evaluation of each conversation and not
 
 ### 15.9 Verification and delivery
 
-- **Checks, all on branch `eval-ui-refinement` (2026-12-07).**
+- **Checks, all on branch `eval-ui-refinement`, pushed as `phase-15-eval-ui-refinement` (2026-12-07).**
   - Backend: pytest 316 passed, 1 skipped (the opt-in live smoke test).
   - Frontend: Vitest 82 passed in 13 files. TypeScript, ESLint (`src` and `e2e`) and the production build are clean.
   - Browser (offline Playwright): 29 passed, 1 skipped by design, on two viewports. Run twice on a freshly seeded scratch database, against a scratch build on port 5180 and an offline backend on port 8010. The owner's servers on 5173 and 8000 and the demo database were not used.
