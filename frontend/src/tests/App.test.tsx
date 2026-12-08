@@ -67,16 +67,17 @@ describe("AgentIQ shell", () => {
     window.sessionStorage.setItem("agentiq.tabLocations", JSON.stringify({ "/annotation": "//evil.example", "/live-testing": "?run=RUN-2" }));
     shell("/banking-agent");
     const nav2 = screen.getByRole("navigation", { name: "Primary" });
-    expect(within(nav2).getByRole("link", { name: /Annotation/ })).toHaveAttribute("href", "/annotation");
+    expect(within(nav2).getByRole("link", { name: /Annotation & Gold/ })).toHaveAttribute("href", "/annotation");
     expect(within(nav2).getByRole("link", { name: /Live Testing/ })).toHaveAttribute("href", "/live-testing?run=RUN-2");
   });
 
-  it("lists exactly the seven tabs in the specified order", () => {
+  it("lists exactly the eight tabs in the specified order, Annotation Consistency right after Annotation & Gold", () => {
     renderAt("/banking-agent");
     const nav = screen.getByRole("navigation", { name: "Primary" });
     const links = within(nav).getAllByRole("link");
     expect(links.map((l) => l.textContent?.replace(/^\d+/, "").trim())).toEqual(TABS.map((t) => t.label));
-    expect(TABS).toHaveLength(7);
+    expect(TABS).toHaveLength(8);
+    expect(TABS.map((t) => t.label).slice(2, 4)).toEqual(["Annotation & Gold", "Annotation Consistency"]);
   });
 
   it("shows the data source label on both dashboards at once, before their data arrives", () => {

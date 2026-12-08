@@ -53,6 +53,14 @@ def payload(fail=(), comment="Checked against the trace."):
 
 
 def submit_review(db, conv, fail=(), comment="Checked against the trace."):
+    """The demo reviewer's review, plus an agreeing independent review by a second reviewer: since Phase 16 a review
+    only reaches gold once another reviewer agrees (the annotation consistency gate)."""
+    second = service.get_case(db, conv, "reviewer-b")["review"]
+    if second["status"] in ("submitted", "approved"):
+        second = service.reopen(db, conv, second["revision"], clock=clock, reviewer="reviewer-b")
+    saved = service.save_draft(db, conv, second["revision"], payload(fail, "Independent check."), clock=clock,
+                               reviewer="reviewer-b")
+    service.submit(db, conv, saved["revision"], clock=clock, reviewer="reviewer-b")
     current = service.get_case(db, conv)["review"]["revision"]
     saved = service.save_draft(db, conv, current, payload(fail, comment), clock=clock)
     return service.submit(db, conv, saved["revision"], clock=clock)
@@ -166,7 +174,7 @@ def test_failed_conversation_is_kept_as_gold_with_full_evidence(db):
     assert snap["human_review"]["comment"] == "Checked against the trace."
     assert snap["versions"]["policy_version"] == POLICY_VERSION
     assert snap["versions"]["rubric_version"] and snap["versions"]["agent"]["model_id"]
-    assert snap["provenance"]["approval_workflow"].startswith("simplified")
+    assert snap["provenance"]["approval_workflow"].startswith("consistency-checked")
     assert gold.verify_record(record)
     assert gold.list_gold(db, verdict="fail")["records"][0]["gold_id"] == gold_id
 

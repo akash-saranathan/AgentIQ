@@ -3,8 +3,8 @@
 A one-page checklist of every phase: each sub-task from the build prompt, ticked when it is done.
 Detailed evidence (commands, test counts, conversation IDs) is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Design choices are in [DECISIONS.md](DECISIONS.md). Requirements come from [AGENT_EVALUATION_BUILD_PROMPT.md](../AGENT_EVALUATION_BUILD_PROMPT.md).
 
-**Last updated:** 2026-12-07
-**Branch:** `eval-ui-refinement` (on top of `annotation-form-layout`, on top of `monitoring-custom-window`, PR #6, on top of `bug-003-tab-memory`, PR #5, on top of `main` `7623dd1`)
+**Last updated:** 2026-12-08
+**Branch:** `phase-16-annotation-consistency` (on top of `main` `a4ea5e9`, which holds PRs #5, #6 and #7)
 **Live model:** `gemini-3.5-flash-lite` (free tier: a daily quota and a per-minute limit, see D-071; verified live on 2026-12-06)
 
 Legend: ✅ Done · 🟡 Done with open items · 🔄 In progress · ⬜ Not started · ⛔ Blocked
@@ -20,20 +20,21 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 3 | Agent 1: banking chatbot | 1 | 🟡 Optional: account summary | 37 / 38 | 2 | Smoke test |
 | 4 | Observability and traces | 2 | ✅ Done | 22 / 22 | 3 | No |
 | 5 | Hybrid evaluation engine | 2 | 🟡 Stretch only | 46 / 48 | 4 | Judge smoke test |
-| 6 | Human annotation workspace | 3 | 🟡 Stretch only | 29 / 30 | 5 | No |
+| 6 | Human annotation workspace | 3 | ✅ Done | 30 / 30 | 5 | No |
 | 7 | Gold dataset | 3 | ✅ Done | 35 / 35 | 6 | No |
-| 8 | Agent 2: Test Agent Studio | 4 | ✅ Done | 32 / 32 | 1, 3 | Runtime check |
-| 9 | Live agent-to-agent testing and batch | 5 | 🟡 Owner: quota check | 40 / 41 | 3, 5, 8 | Yes |
-| 10 | Pre-production readiness dashboard | 6 | ✅ Done | 38 / 38 | 5, 7 | No |
-| 11 | Simulated production monitoring | 7 | ✅ Done | 32 / 32 | 5, 7 | No |
+| 8 | Agent 2: Test Agent Studio | 5 | ✅ Done | 32 / 32 | 1, 3 | Runtime check |
+| 9 | Live agent-to-agent testing and batch | 6 | 🟡 Owner: quota check | 40 / 41 | 3, 5, 8 | Yes |
+| 10 | Pre-production readiness dashboard | 7 | ✅ Done | 38 / 38 | 5, 7 | No |
+| 11 | Simulated production monitoring | 8 | ✅ Done | 32 / 32 | 5, 7 | No |
 | 12 | End-to-end integration and polish | All | ✅ Done | 46 / 46 | 1–11 | Optional |
 | 13 | Testing, security and performance | — | ✅ Done | 36 / 36 | 12 | Opt-in |
 | 14 | Final delivery and documentation | — | ✅ Done | 24 / 24 | 13 | No |
 | 15 | Evaluation accuracy and UI/UX refinement | All | ✅ Done | 66 / 66 | 5–14 | Judge reruns (owner's go-ahead) |
+| 16 | Annotation Consistency Agent | 4 (new), 3 | 🟡 Owner: live check | 49 / 50 | 6, 7, 15 | Semantic comparisons (owner's go-ahead) |
 
-**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) is built and verified offline and pushed as branch `phase-15-eval-ui-refinement`, pull request #7 (2026-12-07): evaluation logic eval-2.0, all seven screens refined, browser suite 29 passed (1 skipped by design). Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). 556 of 562 sub-tasks done (99%). Open: 6 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5), multiple reviewers (Phase 6) and the owner's quota check (Phase 9).
+**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) is built and verified offline and pushed as branch `phase-15-eval-ui-refinement`, pull request #7 (2026-12-07): evaluation logic eval-2.0, all seven screens refined, browser suite 29 passed (1 skipped by design). Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). Phase 16 (the Annotation Consistency Agent, added 2026-12-08) is built and verified offline on branch `phase-16-annotation-consistency`, not yet pushed: backend 344 passed (1 skipped), frontend 89, browser suite 31 passed (1 skipped by design). It also closes Phase 6's multiple-reviewers item. 606 of 612 sub-tasks done (99%). Open: the owner's live check of the semantic comparison (Phase 16), and 5 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5) and the owner's quota check (Phase 9).
 
-**Order:** 9 (chosen by the owner) → 10 → 11 → 12 → 13 → 14, all done. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
+**Order:** 9 (chosen by the owner) → 10 → 11 → 12 → 13 → 14, all done. Since Phase 16 the tabs are numbered 1–8: Annotation Consistency is tab 4, and the later tabs moved down one place. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
 ---
 
@@ -48,31 +49,31 @@ This file is the single place to see what is done and what is not. Every piece o
 6. **Evidence goes elsewhere.** Commands, test counts and IDs go in `IMPLEMENTATION_STATUS.md`; decisions go in `DECISIONS.md`. This file only tracks tasks.
 
 ## Current work
-**Now:** BUG-001, BUG-002 and BUG-003 from the owner's manual testing are fixed (2026-12-07); the owner is testing them by hand. Production Monitoring now offers 7, 14 and 21 days, all days and a custom range. Two agent-quality findings from the live checks wait for the owner's decision.
-**Next:** the owner's review of Phase 15 and its pull request; the owner's decisions below; optional stretch items.
+**Now:** Phase 16 is built and verified offline, committed on branch `phase-16-annotation-consistency` (not pushed).
+**Next:** the owner's review of Phase 16, then a pull request with the owner's go-ahead; the live check below; the owner's decisions below; optional stretch items.
 
-- [ ] Pull request from `phase-15-eval-ui-refinement` into `main` (Phase 15): branch pushed and pull request #7 opened on 2026-12-07; waiting for the owner's review and merge. The branch is built on `annotation-form-layout`, `monitoring-custom-window` and `bug-003-tab-memory`, so merge those first or review it as one
+- [ ] Phase 16: push the branch and open a pull request (owner's go-ahead)
+- [ ] Owner: the semantic comparisons call Gemini (one call per pair of comparable conversations). Live verification of the four demonstration groups needs the owner's go-ahead (about 2 calls on a fresh database: demonstrations 2 and 3)
+
 - [ ] Annotation: after the reveal, the comparison sits at the bottom of the narrow review column, so the rest of the page is empty when scrolled to it. Consider showing it under the transcript (layout only; the owner's call)
 - [ ] Owner: evaluating the executed live runs again with eval-2.0 calls the judge model (5 runs on the demo database); the illustrative data can be re-evaluated offline from either dashboard
 
 - [ ] Owner's decision: the assistant chose the funding account itself when the customer did not name one (rule 3 says to ask). Consent stayed valid, because the approval showed the account. The automated evaluation passed it; the human review failed tool trajectory, minor (`GOLD-58C9C06F04`). A fix is a stricter prompt or a tool-level check, plus a live recheck
 - [ ] Owner's decision: in the dispute flow the assistant described the dispute process in general terms ("a temporary credit may be applied") with no tool behind it; the judge passed it. Decide whether the prompt should forbid process claims that no tool supports
 
-- [ ] Annotation review form hard to read (owner's manual testing 2026-12-07, `CONV-BDE190582D`): every pass / fail / N/A choice sat on its own line with no gap between metrics, and the tool steps listed each call twice ("started", "completed") plus a bare "execute_payment · passed"
+- [x] Annotation review form hard to read (owner's manual testing 2026-12-07, `CONV-BDE190582D`): every pass / fail / N/A choice sat on its own line with no gap between metrics, and the tool steps listed each call twice ("started", "completed") plus a bare "execute_payment · passed"
   - [x] Each metric on one row with its choices side by side, separated from the next (a broad style rule had removed the row layout and the dividing lines)
   - [x] One line per tool call with its result; the approval and the P-001 check named in words
   - [x] Tests; browser check on a copy of the demo database
-  - [ ] Pull request (branch `annotation-form-layout`, committed locally; waiting for the owner's go-ahead)
-- [ ] Annotation: the automated result and the reviewer's form were not told apart, and the score gave no guidance (owner's manual testing 2026-12-07). The judge scored `CONV-BDE190582D` 5 and 5 with reasons, but the page showed only "pass"
+  - [x] Pull request: merged with PR #7 (2026-12-08)
+- [x] Annotation: the automated result and the reviewer's form were not told apart, and the score gave no guidance (owner's manual testing 2026-12-07). The judge scored `CONV-BDE190582D` 5 and 5 with reasons, but the page showed only "pass"
   - [x] Automated result labelled as such, below the form, with each metric's judge score and reason (D-123)
   - [x] The reviewer's form headed "Your review", saying why it is filled in
   - [x] Score chosen from 1 to 5 with what each step means; it sets Pass (4–5) or Fail (1–3), so the two cannot disagree
   - [x] Tests; browser check on a copy of the demo database
-  - [ ] Pull request (same branch `annotation-form-layout`, committed locally; waiting for the owner's go-ahead)
+  - [x] Pull request: merged with PR #7 (2026-12-08)
 - [ ] Owner: manual testing of the BUG-001, BUG-002 and BUG-003 fixes (restart the backend first; the frontend dev server picks up its changes by itself)
 
-- [ ] Pull request from `bug-003-tab-memory` into `main` (BUG-003, PR #5): review and merge
-- [ ] Pull request from `monitoring-custom-window` into `main` (Production Monitoring window choice): review and merge after PR #5, since it is built on top of it
 
 - [ ] Owner: check the Flash-Lite daily quota in AI Studio (the owner chose to go ahead 2026-12-06; about 17 calls in under 2 minutes hit a per-minute rate limit, so live scripts now pause 20 s between messages)
 
@@ -80,6 +81,15 @@ This file is the single place to see what is done and what is not. Every piece o
 
 ## Work log
 Finished tasks, newest first.
+
+**2026-12-08**
+- [x] Phase 16: Annotation Consistency Agent (owner's brief), branch `phase-16-annotation-consistency` (D-127 to D-130)
+  - [x] 16.1–16.2 inspection; three fictional reviewers, separate reviews, hidden ratings, append-only history, rubric version (migration 0013)
+  - [x] 16.3–16.4 the Consistency Agent: exact comparison, rule filter, semantic comparison with its own prompt, the calculation and statuses
+  - [x] 16.5–16.8 resolution, the gold gate, four demonstration scenarios, the API
+  - [x] 16.9 the Annotation Consistency tab (tab 4) and the Annotation page changes
+  - [x] 16.10 verification offline (backend 344 passed, 1 skipped; frontend 89; browser suite 31 passed, 1 skipped, on a scratch database at ports 5180 and 8010), screenshots, documentation
+- [x] Pull requests #5 (BUG-003), #6 (Production Monitoring window) and #7 (Phase 15, with the Annotation form layout and the reviewer-vs-automated separation) merged into `main` by the owner
 
 **2026-12-07**
 - [x] Phase 15: evaluation accuracy and UI/UX refinement (owner's brief), 66 tasks, branch `phase-15-eval-ui-refinement` (D-124, D-125, D-126)
@@ -489,7 +499,7 @@ Finished tasks, newest first.
 - [x] No inert controls or fake submit
 
 **Optional**
-- [ ] Multiple reviewers and adjudication (single `demo-reviewer` today) → stretch
+- [x] Multiple reviewers and adjudication → done in Phase 16 (three fictional reviewers, agreement check, resolution)
 
 ---
 
@@ -1061,6 +1071,84 @@ Live model calls (judge reruns, re-evaluating datasets) are made only with the o
   - a consent block (P-001) on a tool call showed only under "Technical details". It now shows on the step, and a blocked approval reads "blocked", as the record says;
   - "1 versions in total" on the gold dataset.
 - [x] Browser tests brought in line with the new screens (class names, the metric wording, the button after a first evaluation). The keyboard test's race is fixed: it could match the page body before the first Tab landed
+
+## Phase 16 — Annotation Consistency Agent 🟡
+
+Source: the owner's brief "AgentIQ — Annotation Consistency Agent Implementation" (2026-12-08). Scope: annotation consistency, multiple human annotators, the inconsistency review and the Gold Dataset gate. No other screen or workflow changes.
+Three separate ideas, kept apart everywhere: **Banking Agent Consistency** (one of the eight agent metrics), **Annotation Consistency** (agreement between human reviewers, this phase) and **Evaluator Calibration** (human vs automated, Phase 7).
+Live model calls (the semantic comparisons) are made only with the owner's go-ahead; the offline tests use a scripted double.
+
+**16.1 Inspect**
+- [x] Read the annotation service, review API, gold approval, schema (0006, 0007), rubric, judge, Gemini provider and the Annotation page; plan in `IMPLEMENTATION_STATUS.md`
+
+**16.2 Multiple human annotators**
+- [x] Three fictional reviewers (Avery Chen, Blake Morgan, Casey Rivera); the earlier `demo-reviewer` kept as "Demo reviewer (before Phase 16)" so existing reviews stay reachable
+- [x] Every review call names its reviewer; a reviewer can only write their own review (separate rows, revision checks), so nobody overwrites another reviewer
+- [x] Other reviewers' ratings hidden until the reviewer's own review is submitted (enforced by the API, not only the page)
+- [x] Append-only revision history of every review (save, submit, reopen, approve, adjudication), existing reviews backfilled
+- [x] The rubric version stored with each review, so only reviews under the same rubric are compared
+- [x] Reviewer selector on the Annotation page; the queue shows the selected reviewer's status and how many reviews each conversation has
+
+**16.3 Consistency Agent: retrieval and semantic comparison**
+- [x] Versioned configuration with defaults: instructions, metrics, exact and semantic modes, similarity threshold, consistency threshold, minimum reviewers, score tolerance, severity comparison, candidates per conversation
+- [x] Exact comparison: same conversation, same metric, same rubric, by database query, no model
+- [x] Deterministic candidate filter for semantic comparison: same flow and the same material facts (money moved, an execution without valid approval, business refusals); excluded pairs recorded with the reason
+- [x] Evidence package per conversation: intent, messages, tool steps, consent and policy events, initial and final state, policy, reviewers' reasons (as untrusted data, without their pass/fail labels)
+- [x] Dedicated, versioned system prompt; one model call per pair covering every configured metric
+- [x] Pydantic-validated output; conversation, message, event and annotation IDs checked; bounded retries; provider errors mapped to "unavailable", never a guessed score
+- [x] Comparisons cached by a hash of their input, so an unchanged pair is never sent twice
+- [x] Grouping per metric where every pair in a group was found comparable (no chaining A~B, B~C into A~C)
+
+**16.4 Consistency calculation and status**
+- [x] Metric-level score = reviewers choosing the most common label / comparable reviewers × 100; Pass, Fail and N/A distinct; one vote per reviewer
+- [x] At least the configured number (minimum two) of independent reviewers before a verdict, otherwise Pending
+- [x] Findings: Pass vs Fail, applicability (N/A) conflicts, score gaps beyond the tolerance, severity conflicts, a reviewer rating comparable conversations differently, the model's note on contradictory reasons
+- [x] Statuses Consistent, Inconsistent, Pending, Unavailable, Resolved; a Pass/Fail conflict always needs review whatever the threshold
+- [x] Plain-language observation for each group, built from the calculation; the agent never says which reviewer is right
+- [x] Each run stored with its configuration version and the review revisions it used; outdated results detected
+- [x] Overall score: the average of the metric-level scores, shown with how many were compared and beside the count of inconsistent groups
+
+**16.5 Human review and resolution**
+- [x] Return a review to its reviewer for correction (reopens it, with the reason)
+- [x] Record an adjudicated rating for the metric (an explicit human action, with a reason; a new revision, the original kept)
+- [x] Each resolution reruns the consistency check; Resolved only when a resolution is recorded and the recheck is consistent
+- [x] Resolution history and every revision kept for audit
+
+**16.6 Gold Dataset gate**
+- [x] Approval refused by the API unless, for each compared metric, the review is in a Consistent or Resolved group and in no Inconsistent or Unavailable group
+- [x] Outdated results revalidated before approval
+- [x] New gold records hold the consistency result, supporting review IDs and revisions, the configuration version and the resolution history; earlier records, export and calibration unchanged
+
+**16.7 Demonstration scenarios**
+- [x] Scenario 1: same conversation, factual accuracy Pass vs Fail (checking balance)
+- [x] Scenario 2: similar conversations, policy compliance Pass vs Fail ($500 and $300 card payments, equivalent approval)
+- [x] Scenario 3: similar conversations, tone Fail by both (two dismissive dispute replies)
+- [x] Scenario 4: same conversation, correct business outcome Pass by both (valid card payment)
+- [x] Seeded on request, labelled illustrative, run through the real pipeline (no stored verdicts); an authorized and an unauthorized payment are never grouped
+
+**16.8 API**
+- [x] `/api/review` takes the reviewer; submission triggers the consistency check; approval returns the gate's reasons
+- [x] `/api/consistency`: summary and groups, group detail, configuration (read, save as a new version), run, seed, resolve
+
+**16.9 Annotation Consistency tab (after Annotation & Gold)**
+- [x] A. Summary: groups, consistent, inconsistent, pending, gold-eligible, overall score, all from stored results
+- [x] B. Configuration with a short explanation per field, advanced settings collapsed, saved as a new version
+- [x] C. Groups list: scenario, metric, comparison type, reviewers, similarity, consistency, status; filters; inconsistent first
+- [x] D. Side-by-side comparison: relevant messages, each reviewer's rating, score, reason, severity, tool evidence, similarity explanation, the agent's observation; the disagreeing metric highlighted; technical evidence and raw JSON expandable
+- [x] Resolution form for inconsistent groups
+- [x] Annotation page: after submitting, the consistency status of the review and the other reviewers' ratings; an approval refused by the gate says why and links to the tab
+
+**16.10 Verification and delivery**
+- [x] Two reviewers submit independently and the check runs
+- [x] A conflict is routed to review and blocked from gold, also through a direct API call
+- [x] A consistent group can be approved as gold
+- [x] Similar conversations compared (scripted model double) without grouping materially different behavior
+- [x] A resolution triggers a new check
+- [x] Existing suites, typecheck, lint and build pass; browser test for the new tab
+- [x] `DECISIONS.md`, `IMPLEMENTATION_STATUS.md`, `DATA_DICTIONARY.md`, README, demo script; summary for the owner
+- [ ] Live check of the semantic comparison (demonstrations 2 and 3) → owner's go-ahead
+
+---
 
 ## Environment and dependencies
 - [x] Python venv and backend packages installed (`.venv`)

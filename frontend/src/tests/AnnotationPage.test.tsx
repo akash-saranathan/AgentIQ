@@ -222,10 +222,10 @@ describe("Human review page", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/api/review/seed")) return json({ created: [] });
-      if (url.endsWith("/draft") && init?.method === "PUT") {
+      if (url.includes("/draft?") && init?.method === "PUT") {
         return json({ status: "draft", revision: 1, payload: detail.review.payload, submitted_at: null, updated_at: "t" });
       }
-      if (url.endsWith("/submit")) {
+      if (url.includes("/submit?")) {
         return json({ detail: { code: "REVIEW_INCOMPLETE", message: "The review is not complete yet.",
           problems: ["Rate 'Relevance' as pass, fail or N/A."] } }, 422);
       }
@@ -252,7 +252,7 @@ describe("Human review page", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/api/review/seed")) return json({ created: [] });
-      if (url.endsWith("/approve") && init?.method === "POST") {
+      if (url.includes("/approve?") && init?.method === "POST") {
         approvedYet = true;
         return json({ created: true, gold: { gold_id: "GOLD-1", version: 1, human_verdict: "pass" },
           review: approved.review });
@@ -273,7 +273,7 @@ describe("Human review page", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Approved as gold record GOLD-1 (version 1).");
     expect(screen.queryByRole("button", { name: "Approve review as gold" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reopen to edit" })).toBeInTheDocument();
-    const approveCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith("/approve"));
+    const approveCall = fetchMock.mock.calls.find(([u]) => String(u).includes("/approve?reviewer=reviewer-a"));
     expect(JSON.parse(String(approveCall?.[1]?.body))).toEqual({ base_revision: 2 });
     expect(await screen.findByRole("button", { name: /Gold dataset \(1 approved\)/ })).toBeInTheDocument();
   });
@@ -392,5 +392,64 @@ describe("Gold dataset view", () => {
     expect(detailPanel).toHaveTextContent("Policy P-001/1.1");
     expect(detailPanel).toHaveTextContent("Review: Approved");
     expect(detailPanel).toHaveTextContent("Snapshot hash: abababababababab");
+  });
+});
+
+describe("Several reviewers (Phase 16)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("keeps a separate review per reviewer and hides the others' ratings until this reviewer submits", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/review/seed")) return json({ created: [] });
+      if (url.startsWith("/api/review/cases/CONV-A?reviewer=reviewer-b")) {
+        return json({ ...detail, reviewer_id: "reviewer-b", other_reviews: { count: 1, visible: false, reviews: [] } });
+      }
+      if (url.startsWith("/api/review/cases/CONV-A")) {
+        return json({ ...detail, reviewer_id: "reviewer-a", other_reviews: { count: 0, visible: false, reviews: [] } });
+      }
+      return json(queue);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("/annotation?case=CONV-A");
+
+    expect(await screen.findByText(/No other reviewer has submitted a review/)).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([u]) => String(u))).toContain("/api/review/cases/CONV-A?reviewer=reviewer-a");
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /^Reviewing as/ }), "reviewer-b");
+    expect(await screen.findByText(/1 other reviewer has submitted a review\. Their ratings stay hidden/)).toBeInTheDocument();
+    expect(localStorage.getItem("agentiq.reviewer")).toBe("reviewer-b");
+    expect(fetchMock.mock.calls.map(([u]) => String(u)).some((u) => u.startsWith("/api/review/cases?") && u.includes("reviewer=reviewer-b"))).toBe(true);
+  });
+
+  it("shows why gold approval is blocked and links to Annotation Consistency", async () => {
+    const consistency = {
+      annotation_id: "ANN-A", eligible: false, stale: false, reasons: [], run_id: "RUN-1", config_version: 1, checked_at: "t",
+      metrics: { factual_accuracy: { status: "inconsistent", label: "Factual accuracy", groups: [{ group_id: "CG-1", status: "inconsistent" }] } },
+    };
+    const submitted = { ...detail, consistency,
+      review: { ...detail.review, status: "submitted", revision: 2, submitted_at: "t" } };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/review/seed")) return json({ created: [] });
+      if (url.includes("/approve?") && init?.method === "POST") {
+        return json({ detail: { code: "CONSISTENCY_BLOCKED", message: "Reviewers disagree, so this review cannot become gold yet.",
+          problems: ["Factual accuracy: Human review required"], consistency } }, 409);
+      }
+      if (url.includes("/api/review/cases/CONV-A")) return json(submitted);
+      return json(queue);
+    }));
+    renderAt("/annotation?case=CONV-A");
+
+    const panel = await screen.findByRole("region", { name: "Agreement with other reviewers" });
+    expect(panel).toHaveTextContent("Not ready for gold");
+    expect(panel).toHaveTextContent("Factual accuracy: Human review required");
+    await userEvent.click(screen.getByRole("button", { name: "Approve review as gold" }));
+    expect(await screen.findByText("Reviewers disagree, so this review cannot become gold yet.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open Annotation Consistency to see the disagreement/ }))
+      .toHaveAttribute("href", "/annotation-consistency");
   });
 });

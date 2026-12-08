@@ -4,6 +4,7 @@ import { TABS } from "./types/tabs";
 import { BankingAgentPage } from "./pages/BankingAgentPage";
 import { TraceEvaluationPage } from "./pages/TraceEvaluationPage";
 import { AnnotationPage } from "./pages/AnnotationPage";
+import { AnnotationConsistencyPage } from "./pages/AnnotationConsistencyPage";
 import { TestAgentStudioPage } from "./pages/TestAgentStudioPage";
 import { LiveTestingPage } from "./pages/LiveTestingPage";
 import { PreproductionPage } from "./pages/PreproductionPage";
@@ -24,6 +25,7 @@ function renderTab(path: string) {
   if (path === "/banking-agent") return <BankingAgentPage />;
   if (path === "/trace-evaluation") return <TraceEvaluationPage />;
   if (path === "/annotation") return <AnnotationPage />;
+  if (path === "/annotation-consistency") return <AnnotationConsistencyPage />;
   if (path === "/test-agent-studio") return <TestAgentStudioPage />;
   if (path === "/live-testing") return <LiveTestingPage />;
   if (path === "/pre-production") return <PreproductionPage />;

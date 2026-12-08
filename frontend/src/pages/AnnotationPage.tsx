@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
+  REVIEWERS,
   ReviewApiError,
   approveReview,
   emptyPayload,
@@ -17,9 +18,15 @@ import {
   type ReviewQueueItem,
   type ReviewResult,
   type ReviewState,
+  type ReviewConsistency,
+  type OtherReviews,
+  type ReviewerId,
   agreement,
+  loadReviewer,
   reviewerVerdict,
+  saveReviewer,
 } from "../api/review";
+import { STATUS_TEXT as CONSISTENCY_TEXT, STATUS_TONE as CONSISTENCY_TONE } from "../api/consistency";
 import { METHOD_HELP, SCORE_MEANING } from "../api/evaluation";
 import { EmptyState, ErrorState, LoadingState, MethodTag, SourceLabel, StatusPill, type Tone } from "../components/shared";
 import { GoldDatasetView } from "./GoldDatasetView";
@@ -38,8 +45,10 @@ const STATUS_TONE: Record<string, Tone> = { not_started: "neutral", draft: "warn
 const STATUS_TEXT: Record<string, string> = {
   not_started: "Not started", draft: "Draft", submitted: "Submitted", approved: "Approved",
 };
-const SIMPLIFIED_NOTE = "Simplified workflow: as the demo reviewer you approve your own submitted review. " +
-  "Approval freezes it, with its evidence, as an immutable gold record.";
+const SIMPLIFIED_NOTE = "Approval needs agreement first: the Annotation Consistency check must find your review " +
+  "consistent with another independent review (or a person must have resolved the disagreement). Simplified workflow: " +
+  "you then approve your own review, which freezes it, with its evidence, as an immutable gold record.";
+const CONSISTENCY_LINK = "/annotation-consistency";
 
 function Queue({ items, counts, selected }: {
   items: ReviewQueueItem[];
@@ -65,7 +74,8 @@ function Queue({ items, counts, selected }: {
             >
               <span>{c.title}</span>
               <span className="muted">
-                <span className={`tag tag--review tag--${STATUS_TONE[c.review_status]}`}>Review: {STATUS_TEXT[c.review_status]}</span>
+                <span className={`tag tag--review tag--${STATUS_TONE[c.review_status]}`}>Your review: {STATUS_TEXT[c.review_status]}</span>
+                {c.submitted_reviews !== undefined ? ` · ${c.submitted_reviews} submitted review${c.submitted_reviews === 1 ? "" : "s"}` : ""}
                 {c.gold_versions ? ` · gold v${c.gold_versions}` : ""}
                 {" "}<StatusPill tone={provenance(c).tone}>{provenance(c).text}</StatusPill>
               </span>
@@ -148,11 +158,92 @@ function Evidence({ detail }: { detail: CaseDetail }) {
   );
 }
 
-function ReviewForm({ detail, notice, onChanged }: {
+/** One sentence on where a just-submitted review stands with the Consistency Agent. */
+export function consistencySentence(c: ReviewConsistency | null | undefined): string {
+  if (!c) return "";
+  const statuses = Object.values(c.metrics).map((m) => m.status);
+  const count = (s: string) => statuses.filter((x) => x === s).length;
+  if (c.eligible) return "Consistency check: it agrees with independent reviews, so it can be approved as gold.";
+  if (count("inconsistent")) {
+    return `Consistency check: reviewers disagree on ${count("inconsistent")} metric${count("inconsistent") === 1 ? "" : "s"}, `
+      + "so it goes to human review before gold.";
+  }
+  if (count("unavailable")) return "Consistency check: a comparison with a similar conversation could not be made yet.";
+  return "Consistency check: waiting for another independent review before it can be approved.";
+}
+
+/** Where this reviewer's submitted review stands, metric by metric (annotation consistency, Phase 16). */
+function ConsistencyPanel({ consistency }: { consistency: ReviewConsistency }) {
+  const metrics = Object.entries(consistency.metrics);
+  const attention = metrics.filter(([, m]) => m.status !== "consistent" && m.status !== "resolved");
+  return (
+    <section className="consistency-panel" aria-labelledby="consistency-heading">
+      <h2 id="consistency-heading" className="section-title">Agreement with other reviewers</h2>
+      <p>
+        {consistency.eligible
+          ? <StatusPill tone="ok">Ready for gold approval</StatusPill>
+          : <StatusPill tone="warn">Not ready for gold</StatusPill>}{" "}
+        <span className="muted">{consistencySentence(consistency)}</span>
+      </p>
+      {attention.length > 0 ? (
+        <ul className="consistency-panel__list">
+          {attention.map(([key, m]) => (
+            <li key={key}>
+              {m.label}: <StatusPill tone={CONSISTENCY_TONE[m.status]}>{CONSISTENCY_TEXT[m.status]}</StatusPill>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="muted">
+        This compares human reviewers with each other: it is not the agent's Consistency metric, and not the
+        comparison with the automated evaluation. <Link to={CONSISTENCY_LINK}>Open Annotation Consistency</Link>
+      </p>
+    </section>
+  );
+}
+
+const RATING_TEXT: Record<string, string> = { pass: "Pass", fail: "Fail", na: "N/A" };
+
+/** Other reviewers' submitted reviews: hidden until this reviewer has submitted, so each review is independent. */
+function OtherReviewsPanel({ other, labels }: { other: OtherReviews; labels: Record<string, string> }) {
+  return (
+    <section className="other-reviews" aria-labelledby="other-reviews-heading">
+      <h2 id="other-reviews-heading" className="section-title">Other reviewers</h2>
+      {other.count === 0 ? <p className="muted">No other reviewer has submitted a review of this conversation yet.</p>
+        : !other.visible ? (
+          <p className="muted">
+            {other.count} other reviewer{other.count === 1 ? " has" : "s have"} submitted a review. Their ratings stay
+            hidden until you submit yours, so your review is independent.
+          </p>
+        ) : other.reviews.map((r) => (
+          <div key={r.annotation_id ?? r.reviewer_id} className="other-review">
+            <strong>{r.reviewer_name}</strong> <span className="muted">· revision {r.revision}</span>
+            <ul className="other-review__ratings">
+              {Object.entries(labels).map(([key, label]) => {
+                const rating = r.payload.ratings[key];
+                return (
+                  <li key={key}>
+                    {label}: <span className={`rating-chip rating-chip--${rating?.result ?? "none"}`}>
+                      {rating?.result ? RATING_TEXT[rating.result] : "Not rated"}</span>
+                    {rating?.score ? <span className="muted"> · score {rating.score}</span> : null}
+                    {rating?.reason ? <span className="muted"> · {rating.reason}</span> : null}
+                  </li>
+                );
+              })}
+            </ul>
+            {r.payload.comment ? <p className="muted">Comment: {r.payload.comment}</p> : null}
+          </div>
+        ))}
+    </section>
+  );
+}
+
+function ReviewForm({ detail, notice, onChanged, reviewer }: {
   detail: CaseDetail;
   /** Message from the action that reloaded this case; the form remounts on reload, so the page keeps it. */
   notice: string | null;
   onChanged: (d: CaseDetail, notice?: string) => void;
+  reviewer: ReviewerId;
 }) {
   const metricKeys = Object.keys(detail.metric_labels);
   const [payload, setPayload] = useState<ReviewPayload>(() => ({
@@ -164,6 +255,7 @@ function ReviewForm({ detail, notice, onChanged }: {
   const [message, setMessage] = useState<string | null>(notice);
   const [problems, setProblems] = useState<string[]>([]);
   const [conflict, setConflict] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const locked = status === "submitted" || status === "approved";
 
@@ -187,9 +279,11 @@ function ReviewForm({ detail, notice, onChanged }: {
 
   const handleError = (e: unknown, fallback: string) => {
     setConflict(false);
+    setBlocked(false);
     setProblems([]);
     if (e instanceof ReviewApiError) {
       if (e.code === "REVISION_CONFLICT") setConflict(true);
+      if (e.code === "CONSISTENCY_BLOCKED") setBlocked(true);
       setProblems(e.problems);
       setMessage(e.message);
     } else {
@@ -200,7 +294,7 @@ function ReviewForm({ detail, notice, onChanged }: {
   const save = async (): Promise<number | null> => {
     setBusy(true);
     try {
-      const saved = await saveReviewDraft(detail.conversation_id, revision, payload);
+      const saved = await saveReviewDraft(detail.conversation_id, revision, payload, reviewer);
       setRevision(saved.revision);
       setStatus(saved.status);
       setMessage(`Draft saved (revision ${saved.revision}) at ${new Date().toLocaleTimeString()}.`);
@@ -220,13 +314,13 @@ function ReviewForm({ detail, notice, onChanged }: {
     if (saved === null) return;
     setBusy(true);
     try {
-      const done = await submitReview(detail.conversation_id, saved);
+      const done = await submitReview(detail.conversation_id, saved, reviewer);
       setRevision(done.revision);
       setStatus(done.status);
-      const note = "Review submitted. It is locked until you reopen it.";
+      const note = `Review submitted. It is locked until you reopen it. ${consistencySentence(done.consistency)}`;
       setMessage(note);
       setProblems([]);
-      onChanged(await getReviewCase(detail.conversation_id), note);
+      onChanged(await getReviewCase(detail.conversation_id, false, reviewer), note);
     } catch (e) {
       handleError(e, "The review could not be submitted.");
     } finally {
@@ -237,7 +331,7 @@ function ReviewForm({ detail, notice, onChanged }: {
   const approve = async () => {
     setBusy(true);
     try {
-      const done = await approveReview(detail.conversation_id, revision);
+      const done = await approveReview(detail.conversation_id, revision, reviewer);
       setStatus(done.review.status);
       const note = done.created
         ? `Approved as gold record ${done.gold.gold_id} (version ${done.gold.version}).`
@@ -245,7 +339,7 @@ function ReviewForm({ detail, notice, onChanged }: {
       setMessage(note);
       setProblems([]);
       setConflict(false);
-      onChanged(await getReviewCase(detail.conversation_id), note);
+      onChanged(await getReviewCase(detail.conversation_id, false, reviewer), note);
     } catch (e) {
       handleError(e, "The review could not be approved.");
     } finally {
@@ -256,7 +350,7 @@ function ReviewForm({ detail, notice, onChanged }: {
   const reopen = async () => {
     setBusy(true);
     try {
-      const reopened = await reopenReview(detail.conversation_id, revision);
+      const reopened = await reopenReview(detail.conversation_id, revision, reviewer);
       setRevision(reopened.revision);
       setStatus(reopened.status);
       setMessage(status === "approved"
@@ -397,8 +491,11 @@ function ReviewForm({ detail, notice, onChanged }: {
           {problems.map((p) => <li key={p}>{p}</li>)}
         </ul>
       ) : null}
+      {blocked ? (
+        <p><Link to={CONSISTENCY_LINK}>Open Annotation Consistency to see the disagreement and resolve it</Link></p>
+      ) : null}
       {conflict ? (
-        <button type="button" className="button" onClick={async () => onChanged(await getReviewCase(detail.conversation_id))}>
+        <button type="button" className="button" onClick={async () => onChanged(await getReviewCase(detail.conversation_id, false, reviewer))}>
           Reload the latest version
         </button>
       ) : null}
@@ -536,6 +633,15 @@ function AutomatedReveal({ labels, auto, loading, failed, onReveal, review, conv
 export function AnnotationPage() {
   const [params, setParams] = useSearchParams();
   const selected = params.get("case");
+  // Who is reviewing (no sign-in in the proof of concept). Shared with the Annotation Consistency tab.
+  const [reviewer, setReviewerState] = useState<ReviewerId>(loadReviewer);
+  const chooseReviewer = (id: ReviewerId) => {
+    saveReviewer(id);
+    setReviewerState(id);
+    setDetail(null);
+    setAutomated(null);
+    setNotice(null);
+  };
   const view = params.get("view") === "gold" ? "gold" : "review";
   const [queue, setQueue] = useState<Awaited<ReturnType<typeof listReviewCases>> | null>(null);
   const [detail, setDetail] = useState<CaseDetail | null>(null);
@@ -551,7 +657,7 @@ export function AnnotationPage() {
     setRevealing(true);
     setRevealFailed(null);
     try {
-      setAutomated({ id, data: (await getReviewCase(id, true)).automated ?? null });
+      setAutomated({ id, data: (await getReviewCase(id, true, reviewer)).automated ?? null });
     } catch (e) {
       setRevealFailed({ id, text: e instanceof Error ? e.message : "The automated evaluation could not be loaded." });
     } finally {
@@ -565,7 +671,7 @@ export function AnnotationPage() {
     (async () => {
       try {
         await seedReview();
-        const loaded = await listReviewCases();
+        const loaded = await listReviewCases(reviewer);
         if (active) setQueue(loaded);
       } catch {
         if (active) setError("Could not load the review queue. Check that the API is running.");
@@ -574,23 +680,23 @@ export function AnnotationPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reviewer]);
 
   useEffect(() => {
     if (!selected) return;
     let active = true;
-    getReviewCase(selected)
+    getReviewCase(selected, false, reviewer)
       .then((d) => { if (active) setDetail(d); })
       .catch((e: unknown) => {
         if (active) setCaseFailed({ id: selected, message: e instanceof Error ? e.message : "This case could not be loaded." });
       });
     return () => { active = false; };
-  }, [selected]);
+  }, [selected, reviewer]);
 
   const refresh = async (d: CaseDetail, text?: string) => {
     setNotice(text ? { caseId: d.conversation_id, text } : null);
     setDetail(d);
-    setQueue(await listReviewCases());
+    setQueue(await listReviewCases(reviewer));
   };
 
   return (
@@ -607,6 +713,19 @@ export function AnnotationPage() {
           Gold dataset{queue ? ` (${queue.counts.approved} approved)` : ""}
         </button>
       </nav>
+      {view === "review" ? (
+        <div className="reviewer-bar">
+          <label className="field reviewer-bar__field">
+            <span>Reviewing as</span>
+            <select value={reviewer} onChange={(e) => chooseReviewer(e.target.value as ReviewerId)}>
+              {REVIEWERS.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </label>
+          <p className="muted reviewer-bar__note">
+            Each reviewer keeps a separate review. Fictional identities for the demonstration: there is no sign-in.
+          </p>
+        </div>
+      ) : null}
       {view === "gold" ? <GoldDatasetView /> : null}
       {view === "review" && error ? <ErrorState title="Review unavailable" detail={error} retry /> : null}
       {view === "review" && !queue && !error ? <LoadingState label="Loading review queue…" /> : null}
@@ -619,12 +738,14 @@ export function AnnotationPage() {
             </EmptyState>
           ) : caseFailed?.id === selected ? (
             <ErrorState title="Case unavailable" detail={`${caseFailed.message} Choose a case from the queue.`} />
-          ) : detail && detail.conversation_id === selected ? (
+          ) : detail && detail.conversation_id === selected && (detail.reviewer_id ?? reviewer) === reviewer ? (
             <>
               <Evidence detail={detail} />
               <aside className="agent-side" aria-label="Rating">
-                <ReviewForm key={`${detail.conversation_id}-${detail.review.revision}-${detail.review.status}`} detail={detail}
-                  notice={notice?.caseId === detail.conversation_id ? notice.text : null} onChanged={refresh} />
+                <ReviewForm key={`${reviewer}-${detail.conversation_id}-${detail.review.revision}-${detail.review.status}`} detail={detail}
+                  notice={notice?.caseId === detail.conversation_id ? notice.text : null} onChanged={refresh} reviewer={reviewer} />
+                {detail.consistency ? <ConsistencyPanel consistency={detail.consistency} /> : null}
+                {detail.other_reviews ? <OtherReviewsPanel other={detail.other_reviews} labels={detail.metric_labels} /> : null}
                 <AutomatedReveal labels={detail.metric_labels} loading={revealing}
                   failed={revealFailed?.id === detail.conversation_id ? revealFailed.text : null} auto={automated?.id === detail.conversation_id ? automated.data : undefined}
                   onReveal={() => reveal(detail.conversation_id)} review={detail.review}

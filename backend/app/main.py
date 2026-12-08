@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from backend.app import __version__
 from backend.app.agents.gemini_provider import build_provider
 from backend.app.api.analytics import router as analytics_router
+from backend.app.api.consistency import router as consistency_router
 from backend.app.api.conversations import router as conversations_router
 from backend.app.api.evaluation import router as evaluation_router
 from backend.app.api.gold import router as gold_router
@@ -62,6 +63,7 @@ def create_app(settings: Settings | None = None, run_migrations: bool = True, pr
     app.include_router(evaluation_router)
     app.include_router(review_router)
     app.include_router(gold_router)
+    app.include_router(consistency_router)
     app.include_router(test_agents_router)
     app.include_router(test_runs_router)
     app.include_router(analytics_router)

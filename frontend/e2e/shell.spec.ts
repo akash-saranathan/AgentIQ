@@ -4,13 +4,14 @@ const TAB_LABELS = [
   "Banking Agent",
   "Trace & Evaluation",
   "Annotation & Gold",
+  "Annotation Consistency",
   "Test Agent Studio",
   "Live Testing",
   "Pre-production",
   "Production Monitoring",
 ];
 
-test("all seven tabs are reachable from the sidebar with no console errors", async ({ page }) => {
+test("all eight tabs are reachable from the sidebar with no console errors", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("console", (msg) => {
     if (msg.type() === "error") consoleErrors.push(msg.text());

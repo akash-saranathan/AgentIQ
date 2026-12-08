@@ -620,3 +620,57 @@ body { margin: 0; }
 .insight--caution { color: var(--neutral-700); }
 .alert-count-note { margin: 0 0 8px; font-size: 0.85rem; }
 @media (max-width: 1100px) { .prod-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Phase 16: several reviewers and the Annotation Consistency tab. */
+.reviewer-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 16px; margin: 0 0 12px; }
+.reviewer-bar__field { margin: 0; min-width: 240px; }
+.reviewer-bar__note { margin: 0 0 6px; }
+.consistency-panel, .other-reviews { border-top: 1px solid var(--neutral-300); padding-top: 12px; margin-top: 12px; }
+.consistency-panel__list, .other-review__ratings { margin: 4px 0 8px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.other-review { border: 1px solid var(--neutral-300); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; background: var(--white); }
+.rating-chip { font-weight: 600; }
+.rating-chip--pass { color: var(--ok); }
+.rating-chip--fail { color: var(--risk); }
+.rating-chip--na, .rating-chip--none { color: var(--neutral-700); }
+.concepts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.concepts__item { border: 1px solid var(--neutral-300); border-radius: 10px; padding: 10px 12px; background: var(--white); }
+.concepts__item p { margin: 4px 0 0; }
+.concepts__item--here { border-color: var(--blue-600); background: var(--blue-100); }
+.consistency-page { display: flex; flex-direction: column; gap: 16px; }
+.consistency-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.consistency-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
+.consistency-actions > p { flex-basis: 100%; margin: 0; }
+.consistency-actions__actor { margin: 0; min-width: 220px; }
+.consistency-actions__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.config-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin-bottom: 12px; }
+.config-field { border: none; padding: 0; margin: 0; min-width: 0; }
+.config-field legend { font-weight: 600; margin-bottom: 4px; }
+.config-field--wide { grid-column: 1 / -1; }
+.config-field textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--neutral-300); border-radius: 6px; }
+.config-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; }
+.config-advanced { margin-bottom: 12px; }
+.field-help { display: block; font-size: 0.82rem; margin-top: 2px; }
+.consistency-filters { flex-wrap: wrap; margin-bottom: 10px; }
+.table-scroll { overflow-x: auto; }
+.consistency-table tr[aria-current="true"] td { background: var(--blue-100); }
+.consistency-row--attention td:first-child { box-shadow: inset 3px 0 0 var(--risk); }
+.group-view { background: var(--white); border: 1px solid var(--neutral-300); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.group-view h3.section-title { margin: 8px 0 0; }
+.group-headline { border: 1px solid var(--neutral-300); border-radius: 8px; padding: 10px 14px; background: var(--neutral-100); }
+.group-headline p { margin: 2px 0; }
+.group-headline--conflict { border-color: #f1c2bd; background: #fdf0ef; }
+.findings { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.member-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.member-card, .conversation-evidence { border: 1px solid var(--neutral-300); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.member-card p { margin: 4px 0; }
+.member-card__rating { font-weight: 600; }
+.member-card--disagree { border-color: var(--risk); box-shadow: inset 3px 0 0 var(--risk); }
+.review-message--cited { outline: 2px solid var(--blue-600); outline-offset: 2px; border-radius: 6px; }
+.similarity-note { border-left: 3px solid var(--blue-600); padding: 4px 10px; background: var(--neutral-100); }
+.similarity-note p { margin: 2px 0; }
+.raw-json { max-height: 320px; overflow: auto; font-size: 0.78rem; background: var(--neutral-100); padding: 8px; border-radius: 6px; }
+@media (max-width: 1250px) { .consistency-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px) {
+  .concepts, .config-grid, .config-checks { grid-template-columns: minmax(0, 1fr); }
+  .consistency-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

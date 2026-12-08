@@ -23,7 +23,7 @@ test("keyboard only: Tab reaches every sidebar tab in order, Enter opens it, foc
 
   // Each tab link is reachable with Tab, in sidebar order, and shows a visible focus outline.
   const labels = await page.getByRole("navigation", { name: "Primary" }).getByRole("link").allInnerTexts();
-  expect(labels).toHaveLength(7);
+  expect(labels).toHaveLength(8);
   for (const raw of labels) {
     const name = raw.replace(/^\d+\s*/, "").trim();
     const reached = await tabUntil(page, () =>
@@ -120,6 +120,13 @@ test("every visible form control on the built tabs has an accessible name", asyn
   expect(await page.getByRole("group", { name: "Monitoring filters" }).locator("input, select").count()).toBe(6);
   expect(await unlabelledControls(page)).toEqual([]);
 
+  // Annotation Consistency (Phase 16): the configuration, with its advanced settings open.
+  await page.goto("/annotation-consistency");
+  await expect(page.getByRole("heading", { name: "Consistency Agent configuration" })).toBeVisible({ timeout: 15_000 });
+  await page.getByText("Advanced settings").click();
+  await expect(page.getByLabel(/^Agent instructions/)).toBeVisible();
+  expect(await unlabelledControls(page)).toEqual([]);
+
   // Tab 3: open the first seeded case so the full rating form is on screen.
   await page.goto("/annotation");
   const firstCase = page.locator(".conversation-list__item").first();
@@ -140,7 +147,7 @@ test("every visible form control on the built tabs has an accessible name", asyn
 test("every tab: one h1, no skipped heading levels, and no sideways scrolling at 1024 and 768 pixels", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1440", "one viewport project is enough; the test sets its own widths");
   test.setTimeout(180_000);
-  const tabs = ["/banking-agent", "/trace-evaluation", "/annotation", "/test-agent-studio", "/live-testing",
+  const tabs = ["/banking-agent", "/trace-evaluation", "/annotation", "/annotation-consistency", "/test-agent-studio", "/live-testing",
     "/pre-production", "/production-monitoring"];
   for (const width of [1024, 768]) {
     await page.setViewportSize({ width, height: 900 });

@@ -12,7 +12,7 @@ All data is fictional. The bank customer, accounts, cards and transactions are f
 | Time | ISO 8601 text in UTC, for example `2026-12-01T09:00:00Z`. The bank fixtures use a fixed clock of 2026-12-01 09:00 UTC. |
 | IDs | A prefix and a random part: `CONV-…` conversation, `MSG-…` message, `EVT-…` trace event, `ACT-…` pending action, `MOV-…` money movement, `EVAL-…` evaluation, `ANN-…` review, `GOLD-…` gold record, `TAC-…` test customer, `BATCH-…` batch, `RUN-…` test run. Fixture IDs are fixed (`ACC-1001-CHK`, `CARD-1001`, `TX-0003`). |
 | JSON columns | Columns ending in `_json` hold JSON text. Traces are redacted before they are stored (see [Trace events](#trace_events)). |
-| Append-only | `gold_records` and `test_agent_config_versions` reject `UPDATE` and `DELETE` through database triggers. A change is a new version. |
+| Append-only | `gold_records`, `test_agent_config_versions` and `annotation_revisions` reject `UPDATE` and `DELETE` through database triggers. A change is a new version. |
 | Snapshot | Every conversation works on its own copy of the bank data (`snapshot_id`), so one conversation can never change another's balances. |
 
 ## Bank fixtures (Phase 2)
@@ -52,7 +52,7 @@ Created by `create_snapshot()` in `backend/app/domain/fixtures.py`, once per con
 | `pending_actions` | A payment or transfer prepared and waiting for the customer's yes or no (policy P-001) | `action_type` payment/transfer; `source_account_id`, `target_id`, `amount_cents`; `params_hash` (binds approval to the exact details shown); `status` pending/approved/rejected/consumed/expired; `expires_at` (10 minutes); `decision_source_message_id` (the customer message that decided it) |
 | `money_movements` | Money that actually moved | `action_id` (unique: one movement per approval); `idempotency_key` (unique per snapshot: no double payment); `kind`, `source_account_id`, `target_id`, `amount_cents`, `executed_at` |
 
-### Conversations (Tabs 1, 2 and 5)
+### Conversations (Tabs 1, 2 and 6)
 
 | Table | Purpose | Key fields |
 |---|---|---|
@@ -60,7 +60,7 @@ Created by `create_snapshot()` in `backend/app/domain/fixtures.py`, once per con
 | `messages` | What was said, in order | `seq`; `actor` customer/agent1/system; `content` |
 | `tool_calls` | Each tool the assistant or the approval harness ran | `seq`; `tool_name`; `origin` model/harness (execution tools run only from the harness after approval); `arguments_json`; `status` ok/error; `error_code`; `result_json` |
 
-**`environment`**: `manual_demo` (Tab 1), `preprod` (test runs from Tab 5 and the pre-production dataset), `simulated_prod` (the simulated production dataset).
+**`environment`**: `manual_demo` (Tab 1), `preprod` (test runs from Tab 6 and the pre-production dataset), `simulated_prod` (the simulated production dataset).
 
 **`runtime_mode`**: `live_model` (answered by the configured model), `offline_fixture` (answered by a fixed offline script), `seeded_illustrative` (scripted conversations generated for the dashboards).
 
@@ -121,7 +121,8 @@ Verdict (no averaging can hide a critical failure): FAIL if a policy breach occu
 | Table | Purpose | Key fields |
 |---|---|---|
 | `annotation_cases` | The three seeded review cases (illustrative, scripted offline) | `case_key`, `conversation_id`, `title`, `ground_truth_json` |
-| `annotations` | One review per conversation and reviewer | `status` draft/submitted/approved; `revision` (optimistic locking: a save must name the revision it started from); `payload_json` (below); `submitted_at`, `approved_at` |
+| `annotations` | One review per conversation and reviewer | `reviewer_id` (`reviewer-a`, `reviewer-b`, `reviewer-c`: fictional reviewers; `demo-reviewer` for reviews made before Phase 16); `status` draft/submitted/approved; `revision` (optimistic locking: a save must name the revision it started from); `payload_json` (below); `rubric_version` (`rubric-2.0` for every save since Phase 16; `rubric-1.0` for earlier reviews); `submitted_at`, `approved_at` |
+| `annotation_revisions` | Every version of every review, append-only (Phase 16) | `annotation_id`, `reviewer_id`, `revision`, `status`; `action` recorded_before_history/draft_saved/submitted/reopened/approved/returned_for_correction/adjudicated; `actor_id` (who did it: for an adjudication, the person who resolved the disagreement); `note`; `payload_json`; `rubric_version` |
 | `gold_records` | Approved reviews, frozen as reusable examples. Append-only | `version`; `annotation_id`, `annotation_revision`; `dataset_version`; `split` development/holdout; `scenario_id`, `scenario_family`; `human_verdict` pass/fail; `severity`; `source`; `snapshot_json` (the whole example); `snapshot_hash` (SHA-256 of the snapshot); `approved_by`, `approved_at` |
 
 Review payload (`payload_json`):
@@ -133,9 +134,25 @@ Review payload (`payload_json`):
 | `severity` | minor, major, critical (required when the review fails the conversation) |
 | `expected_correction`, `comment` | Free text, up to 1,000 characters each |
 
-Gold snapshot (`snapshot_json`, also one line per record in the JSONL export): `conversation`, `messages`, `trace` (events and integrity), `initial_state`, `final_state`, `scenario`, `expected_behavior`, `human_review`, `automated_reference` (the evaluation at approval time), `versions` (model, prompt, evaluator, rubric), `provenance`. A reader can recompute the hash to check a record was not altered.
+Gold snapshot (`snapshot_json`, also one line per record in the JSONL export): `conversation`, `messages`, `trace` (events and integrity), `initial_state`, `final_state`, `scenario`, `expected_behavior`, `human_review`, `automated_reference` (the evaluation at approval time), `versions` (model, prompt, evaluator, rubric), `provenance`, and since Phase 16 `annotation_consistency` (status per metric, the groups with their supporting review IDs and revisions, scores, configuration and prompt version, and resolution history). A reader can recompute the hash to check a record was not altered.
 
-### Test customers and runs (Tabs 4 and 5)
+### Annotation consistency (Tab 4, Phase 16)
+
+Agreement between human reviewers. Not the agent's Consistency metric and not evaluator calibration (D-127 to D-130).
+
+| Table | Purpose | Key fields |
+|---|---|---|
+| `consistency_configs` | Consistency Agent settings, one row per saved version | `version`; `config_json` (below); `created_by`; `created_at` |
+| `consistency_comparisons` | Whether two conversations are comparable, per metric, and why. Cached by input | `conversation_a` < `conversation_b`; `method` rules/model; `status` compared/unavailable/error; `result_json` (reason, and per metric `comparable`, `similarity_score` 0–1, `comparison_reason`, `material_differences`, `evidence_refs`, `reasoning_conflict`); `input_hash`; `model`; `prompt_version`; `config_version` |
+| `consistency_runs` | One row per check | `trigger` submission/reopened/manual/seed/resolution_recheck/resolution_revalidation/approval_revalidation; `config_version`; `fingerprint` (configuration version plus each counted review's ID, revision and rubric version: a different value means the results are outdated); `model_calls`; `summary_json` (groups per status) |
+| `consistency_results` | One row per group and run | `group_id` (`CG-` + hash of `group_key`); `group_key` (comparison type, metric, rubric version, conversation IDs); `metric_key`; `comparison_type` same_conversation/similar_conversations; `conversation_ids_json`; `members_json` (each review's ID, reviewer, revision, rating, score, reason, severity, labels, comment); `reviewer_count`; `status` consistent/inconsistent/pending/unavailable/resolved; `consistency_score` (0–100, calculated); `similarity_score` (0–1, the model's estimate; null for the same conversation); `findings_json`; `observation`; `comparison_ids_json`; `config_version` |
+| `consistency_resolutions` | A person's decision on an inconsistent group | `group_id`, `group_key`, `metric_key`; `action` reconcile/request_correction; `agreed_result` pass/fail/na (reconcile); `reviewer_ids_json` (reviews returned); `reason`; `resolved_by`; `result_before_id`, `result_after_id`; `outcome` resolved/still_inconsistent/awaiting_correction |
+
+Configuration (`config_json`; defaults in brackets): `instructions` (added to the agent's fixed prompt); `metrics` [all eight]; `exact_enabled` [true]; `semantic_enabled` [true]; `similarity_threshold` 0.5–1 [0.8]; `consistency_threshold` 50–100 [100]; `min_reviewers` 2–3 [2]; `score_tolerance` 0–4 [1]; `severity_comparison` off/any_difference/two_levels [any_difference]; `max_candidates` 1–10 [3].
+
+Score: reviewers choosing the most common rating ÷ reviewers × 100, one vote per reviewer, per metric and group. The overall figure is the mean of the groups' scores.
+
+### Test customers and runs (Tabs 5 and 6)
 
 | Table | Purpose | Key fields |
 |---|---|---|
@@ -162,14 +179,14 @@ Test customer configuration (`config_json`):
 
 Limits per UTC day: 20 live runs; per run: 40 model calls and 8 minutes.
 
-### Dashboards (Tabs 6 and 7)
+### Dashboards (Tabs 7 and 8)
 
 `analytics_cases`: one row per conversation counted by a dashboard.
 
 | Field | Meaning |
 |---|---|
-| `environment` | `preprod` (Tab 6) or `simulated_prod` (Tab 7) |
-| `source` | `seeded` (the illustrative dataset) or `executed` (a test run from Tab 5) |
+| `environment` | `preprod` (Tab 7) or `simulated_prod` (Tab 8) |
+| `source` | `seeded` (the illustrative dataset) or `executed` (a test run from Tab 6) |
 | `dataset_version`, `agent_version` | Which dataset and which assistant version |
 | `cohort` | `normal` or `abnormal` customer behaviour |
 | `scenario_id`, `run_date` | Scenario and the day it counts for |
@@ -193,4 +210,4 @@ Lookups used on every request are indexed: messages, tool calls and trace events
 
 ## Resetting
 
-`POST /api/demo/reset` with `{"confirm": "RESET"}` (the "Reset demo data…" button) deletes every row except the migration record, then recreates the append-only triggers. It is refused while a test run is queued or running. Seeded data comes back on the next visit to Tabs 3, 6 and 7.
+`POST /api/demo/reset` with `{"confirm": "RESET"}` (the "Reset demo data…" button) deletes every row except the migration record, then recreates the append-only triggers. It is refused while a test run is queued or running. Seeded data comes back on the next visit to Tabs 3, 7 and 8; the annotation consistency demonstration comes back when it is added again in Tab 4.

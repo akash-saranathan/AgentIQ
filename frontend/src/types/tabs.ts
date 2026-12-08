@@ -1,4 +1,5 @@
-/** The seven product tabs, in the order fixed by the build prompt (Section 2). */
+/** The product tabs: the seven fixed by the build prompt (Section 2), plus Annotation Consistency (Phase 16), placed
+ * right after Annotation & Gold as the owner's brief asks. */
 export interface TabDefinition {
   path: string;
   label: string;
@@ -25,6 +26,12 @@ export const TABS: readonly TabDefinition[] = [
     label: "Annotation & Gold",
     purpose: "Human reviewers rate, tag and approve past conversations.",
     implementedIn: 6,
+  },
+  {
+    path: "/annotation-consistency",
+    label: "Annotation Consistency",
+    purpose: "Check that different human reviewers apply the rubric the same way before gold approval.",
+    implementedIn: 16,
   },
   {
     path: "/test-agent-studio",
