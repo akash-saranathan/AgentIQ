@@ -70,7 +70,7 @@ def test_turns_alternate_and_the_customer_reacts_to_each_reply(db):
 
     events = events_after(db, run_id)
     spoken = [(e["data"]["speaker"], e["data"]["text"]) for e in events if e["type"] == "message"]
-    assert spoken[:4] == [("agent1", "Hello, I'm the Meridian Bank assistant. How can I help you today?"),
+    assert spoken[:4] == [("agent1", "Hello, I'm your banking assistant. How can I help you today?"),
                           ("customer", "I want to pay my credit card."),
                           ("agent1", "How much would you like to pay?"),
                           ("customer", "$500, please.")]

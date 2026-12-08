@@ -41,14 +41,20 @@ const STATUS_TEXT: Record<string, string> = {
 const SIMPLIFIED_NOTE = "Simplified workflow: as the demo reviewer you approve your own submitted review. " +
   "Approval freezes it, with its evidence, as an immutable gold record.";
 
-function Queue({ items, counts, selected }: {
+function Queue({ items, counts, selected, open, onToggle }: {
   items: ReviewQueueItem[];
   counts: ReviewCounts;
   selected: string | null;
+  open: boolean;
+  onToggle: () => void;
 }) {
   const [, setParams] = useSearchParams();
   return (
     <section className="agent-setup" aria-labelledby="queue-heading">
+      <button type="button" className="pane-toggle" aria-expanded={open}
+        aria-label={open ? "Hide review queue" : "Show review queue"} onClick={onToggle}>
+        <span aria-hidden="true">{open ? "‹" : "›"}</span>
+      </button>
       <h2 id="queue-heading" className="section-title">Review queue</h2>
       <p className="muted">
         {counts.approved} approved · {counts.submitted} submitted · {counts.draft} draft · {counts.not_started} not started
@@ -538,6 +544,8 @@ export function AnnotationPage() {
   const selected = params.get("case");
   const view = params.get("view") === "gold" ? "gold" : "review";
   const [queue, setQueue] = useState<Awaited<ReturnType<typeof listReviewCases>> | null>(null);
+  // The review queue can be folded away to give the transcript and the rating form more room.
+  const [queueOpen, setQueueOpen] = useState(true);
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A failed case load is tied to the case it was for, so choosing another case clears it.
@@ -611,8 +619,9 @@ export function AnnotationPage() {
       {view === "review" && error ? <ErrorState title="Review unavailable" detail={error} retry /> : null}
       {view === "review" && !queue && !error ? <LoadingState label="Loading review queue…" /> : null}
       {view === "review" && queue ? (
-        <div className="review-layout">
-          <Queue items={queue.cases} counts={queue.counts} selected={selected} />
+        <div className={`review-layout${queueOpen ? "" : " review-layout--collapsed"}`}>
+          <Queue items={queue.cases} counts={queue.counts} selected={selected} open={queueOpen}
+            onToggle={() => setQueueOpen((open) => !open)} />
           {!selected ? (
             <EmptyState title="Select a case">
               <p>Choose a case to read its transcript and rate it.</p>

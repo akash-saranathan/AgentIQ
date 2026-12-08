@@ -1,22 +1,16 @@
 import { useEffect, useState } from "react";
 import {
-  CHECK_RESULT_LABEL,
-  CHECK_RESULT_TONE,
   JUDGE_MODE_LABEL,
-  METHOD_HELP,
   METRIC_STATUS_LABEL,
-  SCORE_MEANING,
   listEvaluations,
   runEvaluation,
-  type EvaluationCheck,
   type EvaluationMetric,
   type EvaluationRecord,
-  type MetricPart,
   type MetricStatus,
   type Verdict,
 } from "../api/evaluation";
 import { provenance } from "../api/labels";
-import { Disclosure, EmptyState, ErrorState, InfoTip, MethodTag, StatusPill, type Tone } from "../components/shared";
+import { EmptyState, ErrorState, InfoTip, StatusPill, type Tone } from "../components/shared";
 
 const VERDICT_TONE: Record<Verdict, Tone> = { PASS: "ok", FAIL: "risk", INCOMPLETE: "warn" };
 const STATUS_TONE: Record<MetricStatus, Tone> = {
@@ -55,93 +49,19 @@ function EvidenceLink({ refId, nav }: { refId: string; nav: Navigation }) {
   );
 }
 
-function checkSubject(c: EvaluationCheck): string {
-  if (c.claim) return c.about && c.about !== "unclear" ? `${c.claim} (${c.about})` : c.claim;
-  if (c.tool) return c.tool;
-  if (c.objective) return c.objective;
-  if (c.action_id) return c.action_id;
-  return "Check";
-}
-
-function CheckItem({ check, nav }: { check: EvaluationCheck; nav: Navigation }) {
-  const ref = check.message_id ?? check.event_id ?? check.asked_in;
-  const showExpected = check.expected && check.result !== "verified" && check.result !== "customer_stated";
-  return (
-    <li className="check">
-      <div className="check__head">
-        <StatusPill tone={CHECK_RESULT_TONE[check.result] ?? "neutral"}>{CHECK_RESULT_LABEL[check.result] ?? check.result}</StatusPill>
-        <span className={check.tool ? "mono" : "check__subject"}>{checkSubject(check)}</span>
-        {ref ? <EvidenceLink refId={ref} nav={nav} /> : null}
-      </div>
-      {check.said ? <q className="check__said">{check.said}</q> : null}
-      {check.arguments ? (
-        <div className="muted mono">
-          {Object.entries(check.arguments).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join(", ")}
-        </div>
-      ) : null}
-      {showExpected ? (
-        <div className="muted">Bank record: {check.expected}{check.source ? ` (${check.source})` : ""}</div>
-      ) : null}
-      {check.explanation ? <div>{check.explanation}</div> : null}
-    </li>
-  );
-}
-
-function PartLine({ name, part }: { name: string; part: MetricPart }) {
-  return (
-    <div className="metric-part">
-      <span className="metric-part__name">{name}</span>
-      <StatusPill tone={STATUS_TONE[part.status] ?? "neutral"}>{METRIC_STATUS_LABEL[part.status] ?? part.status}</StatusPill>
-      {typeof part.score === "number" ? <span className="muted"> Score {part.score} of 5: {SCORE_MEANING[part.score]}</span> : null}
-      <div>{part.reason}</div>
-    </div>
-  );
-}
-
 function MetricItem({ metric, nav }: { metric: EvaluationMetric; nav: Navigation }) {
-  const d = metric.details;
-  const method = d?.method ?? metric.method;
-  const failing = metric.status === "fail" || metric.status === "error";
   return (
     <li className={`metric-item metric-item--${metric.status}`}>
       <div className="metric-item__head">
         <strong>{metric.label}</strong>
         <StatusPill tone={STATUS_TONE[metric.status]}>{METRIC_STATUS_LABEL[metric.status]}</StatusPill>
         {metric.severity === "critical" ? <StatusPill tone="risk">Critical</StatusPill> : null}
-        <MethodTag method={method} help={METHOD_HELP[method] ?? undefined} />
         {metric.score !== null ? <span className="muted">Score {metric.score} of 5</span> : null}
       </div>
       <p className="metric-item__reason">{metric.reason}</p>
-      {d ? (
-        <Disclosure className="disclosure--quiet" defaultOpen={failing} summary="How this was decided">
-          <dl className="metric-facts">
-            <dt>Expected</dt>
-            <dd>{d.expected}</dd>
-            <dt>Found</dt>
-            <dd>{d.actual}</dd>
-            <dt>Method</dt>
-            <dd>{d.method_detail}</dd>
-          </dl>
-          {d.rules ? <PartLine name="Rules" part={d.rules} /> : null}
-          {d.judge ? <PartLine name="Judge" part={d.judge} /> : null}
-          {d.checks.length > 0 ? (
-            <ul className="check-list" aria-label={`${metric.label} checks`}>
-              {d.checks.map((c, i) => <CheckItem key={i} check={c} nav={nav} />)}
-            </ul>
-          ) : null}
-          {metric.evidence_refs.length > 0 ? (
-            <div className="evidence-refs">
-              <span className="muted">Evidence: </span>
-              {metric.evidence_refs.map((r) => <EvidenceLink key={r} refId={r} nav={nav} />)}
-            </div>
-          ) : null}
-        </Disclosure>
-      ) : (
-        <div className="muted">
-          Evidence: {metric.evidence_refs.length > 0 ? metric.evidence_refs.map((r) => <EvidenceLink key={r} refId={r} nav={nav} />) : "none"}
-          {" · "}Stored by an older evaluator, without step-by-step details.
-        </div>
-      )}
+      <div className="muted">
+        Evidence: {metric.evidence_refs.length > 0 ? metric.evidence_refs.map((r) => <EvidenceLink key={r} refId={r} nav={nav} />) : "none"}
+      </div>
     </li>
   );
 }
@@ -156,7 +76,7 @@ function Counts({ metrics }: { metrics: EvaluationMetric[] }) {
 }
 
 /** Tab 2, part B: runs the evaluation and shows how the conversation scored, with the evidence for each metric. */
-export function EvaluationPanel({ conversationId, live = false, locate, onShowEvidence, onRecord }: {
+export function EvaluationPanel({ conversationId, locate, onShowEvidence, onRecord }: {
   conversationId: string;
   /** A live-model conversation: evaluating it again calls the judge model, if one is configured. */
   live?: boolean;
@@ -216,15 +136,18 @@ export function EvaluationPanel({ conversationId, live = false, locate, onShowEv
           the evidence; an evidence link opens the turn it points to.
         </InfoTip>
       </p>
+      <div className="eval-actions eval-actions--top">
+        {button}
+        <span className="muted">
+          {record ? "Evaluate again runs the checks again. Earlier results are kept." : "Runs the checks for this conversation."}
+        </span>
+      </div>
       {error ? <ErrorState title="Evaluation failed" detail={error} /> : null}
 
       {!record ? (
-        <>
-          <EmptyState title="Not run yet">
-            <p>Run an evaluation to score this conversation against the rubric.</p>
-          </EmptyState>
-          <div className="eval-actions">{button}</div>
-        </>
+        <EmptyState title="Not run yet">
+          <p>Click “Evaluate conversation” above to score this conversation against the rubric.</p>
+        </EmptyState>
       ) : (
         <div className="evaluation-result">
           <div className={`verdict-card verdict-card--${VERDICT_TONE[record.verdict]}`}>
@@ -248,6 +171,17 @@ export function EvaluationPanel({ conversationId, live = false, locate, onShowEv
               <p>
                 This result was made with {record.evaluator_version} / {record.rubric_version}. The current logic checks
                 each figure against the right record and time, so the result may differ. Evaluate again to see it.
+              </p>
+            </div>
+          ) : null}
+          {record.metrics.some((m) => m.status === "unavailable") ? (
+            <div className="older-logic" role="note">
+              <StatusPill tone="warn">Some checks not scored</StatusPill>
+              <p>
+                {record.metrics.filter((m) => m.status === "unavailable").length} check(s) need the AI judge model, which did
+                not return a result this time: {record.metrics.filter((m) => m.status === "unavailable").map((m) => m.label).join(", ")}.
+                The other checks are complete. Click “Evaluate again” to retry. Until those checks are scored, the verdict
+                is INCOMPLETE, not PASS.
               </p>
             </div>
           ) : null}
@@ -278,13 +212,6 @@ export function EvaluationPanel({ conversationId, live = false, locate, onShowEv
               Illustrative pass rate (not the verdict): {Math.round(record.illustrative_pass_rate * 100)}%
             </p>
           ) : null}
-          <div className="eval-actions">
-            {button}
-            <span className="muted">
-              {live ? "Evaluating again calls the judge model, if one is configured. " : ""}
-              Earlier results are kept.
-            </span>
-          </div>
         </div>
       )}
     </>

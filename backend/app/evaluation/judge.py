@@ -14,7 +14,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from backend.app.agents.provider import ProviderError
 
@@ -67,15 +67,56 @@ class ScriptedJudge:
         return item
 
 
+REASON_LIMIT = 300
+_STATUS_ALIASES = {"passed": "pass", "failed": "fail", "not applicable": "not_applicable",
+                   "not_applicable": "not_applicable", "n/a": "not_applicable", "na": "not_applicable"}
+_SEVERITY_ALIASES = {"critical": "major", "serious": "major", "high": "major", "low": "minor", "medium": "minor",
+                     "": "none", "null": "none"}
+
+
 class JudgeItem(BaseModel):
+    """One metric from the judge. Harmless variations (case, a longer reason, 'critical' severity) are normalised;
+    anything that changes the meaning (a missing metric, an unknown reference) is still rejected."""
+
     model_config = ConfigDict(extra="forbid")
 
     metric_key: str
     status: Literal["pass", "fail", "not_applicable", "unavailable"]
     score: int | None = Field(default=None, ge=1, le=5)
-    reason: str = Field(min_length=1, max_length=300)
+    reason: str = Field(min_length=1)
     evidence_refs: list[str] = Field(default_factory=list, max_length=10)
     severity: Literal["none", "minor", "major"]
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _status(cls, value: object) -> object:
+        return _STATUS_ALIASES.get(str(value).strip().lower(), value) if isinstance(value, str) else value
+
+    @field_validator("severity", mode="before")
+    @classmethod
+    def _severity(cls, value: object) -> object:
+        if value is None:
+            return "none"
+        if isinstance(value, str):
+            key = value.strip().lower()
+            return _SEVERITY_ALIASES.get(key, key)
+        return value
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _reason(cls, value: object) -> object:
+        if isinstance(value, str) and len(value) > REASON_LIMIT:
+            return value[: REASON_LIMIT - 1].rstrip() + "…"
+        return value
+
+    @field_validator("score", mode="before")
+    @classmethod
+    def _score(cls, value: object) -> object:
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        if isinstance(value, str) and value.strip().isdigit():
+            return int(value.strip())
+        return value
 
 
 class JudgeEnvelope(BaseModel):
@@ -174,7 +215,9 @@ def run_judge(judge: JudgeProvider | None, bundle: dict[str, Any], keys: tuple[s
             reason = {
                 "timeout": "The judge timed out, so this semantic metric was not scored.",
                 "rate_limited": "The judge model's usage limit was reached, so this semantic metric was not scored.",
-            }.get(exc.code, "The judge model was unavailable, so this semantic metric was not scored.")
+                "auth_failed": "The judge model rejected the API key (auth_failed), so this semantic metric was not scored.",
+                "invalid_request": "The judge model rejected the request (invalid_request), so this semantic metric was not scored.",
+            }.get(exc.code, f"The judge model did not respond ({exc.code}), so this semantic metric was not scored.")
             return _all(keys, "unavailable", reason)
         parsed = parse_judge_output(raw, keys, known_ids)
         if parsed is not None:

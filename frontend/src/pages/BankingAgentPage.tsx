@@ -11,6 +11,7 @@ import {
   type SendResult,
 } from "../api/conversations";
 import { ChatBubble, EmptyState, ErrorState, LoadingState, SourceLabel, StatusPill, Timeline } from "../components/shared";
+import { FormattedText, RevealText, TypingDots } from "../components/Reply";
 import { Link, useSearchParams } from "react-router-dom";
 import { fetchHealth, type HealthResponse } from "../api/health";
 import { listConversations, type ConversationListItem } from "../api/trace";
@@ -73,6 +74,10 @@ export function BankingAgentPage() {
   const [restoring, setRestoring] = useState(false);
   // The conversation whose in-flight reply was waited for until REPLY_WAIT_MS ran out; the composer opens again.
   const [gaveUpWaiting, setGaveUpWaiting] = useState<string | null>(null);
+  // The assistant message that arrived with the latest send: shown word by word. Older messages appear at once.
+  const [revealSeq, setRevealSeq] = useState<number | null>(null);
+  // The scenario and history panel can be folded away to give the chat more room.
+  const [setupOpen, setSetupOpen] = useState(true);
   // The conversation shown now, and a counter so a late response for an earlier choice is ignored.
   const shownId = useRef<string | null>(null);
   const loadToken = useRef(0);
@@ -209,7 +214,11 @@ export function BankingAgentPage() {
       setLastSend(result);
       // Re-read the transcript so the view matches persisted state, not a local guess.
       const view = await getConversation(conversation.conversation_id);
-      if (shownId.current === view.conversation_id) setConversation(view);
+      if (shownId.current === view.conversation_id) {
+        setConversation(view);
+        const latestReply = [...view.messages].reverse().find((m) => m.actor === "agent1");
+        setRevealSeq(latestReply?.seq ?? null);
+      }
       refreshHistory();
     } catch (error) {
       setDraft(content); // give the text back so it can be sent again
@@ -252,7 +261,7 @@ export function BankingAgentPage() {
   const locked = busy || restoring || awaitingReply;
 
   return (
-    <>
+    <div className="agent-page">
       <PageHeader
         title="Banking Agent"
         description="Chat with Agent 1 as a simulated customer. Account facts come from deterministic tools; money moves only after you approve."
@@ -264,8 +273,13 @@ export function BankingAgentPage() {
         }
       />
 
-      <div className="agent-layout">
+      <div className={`agent-layout${setupOpen ? "" : " agent-layout--collapsed"}`}>
         <section className="agent-setup" aria-labelledby="setup-heading">
+          <button type="button" className="pane-toggle" aria-expanded={setupOpen}
+            aria-label={setupOpen ? "Hide scenario panel" : "Show scenario panel"}
+            onClick={() => setSetupOpen((open) => !open)}>
+            <span aria-hidden="true">{setupOpen ? "‹" : "›"}</span>
+          </button>
           <h2 id="setup-heading" className="section-title">Scenario</h2>
           {scenarios === null ? (
             <LoadingState label="Loading scenarios…" />
@@ -350,14 +364,19 @@ export function BankingAgentPage() {
           ) : (
             <div ref={transcriptRef} className="transcript" role="log" aria-live="polite" aria-label="Transcript">
               {conversation.messages.map((m) => (
-                <ChatBubble key={m.seq} actor={m.actor === "customer" ? "customer" : "agent1"}>
-                  {m.content}
-                </ChatBubble>
+                m.actor === "customer" ? (
+                  <ChatBubble key={m.seq} actor="customer">{m.content}</ChatBubble>
+                ) : (
+                  <ChatBubble key={m.seq} actor="agent1">
+                    {m.seq === revealSeq ? <RevealText text={m.content} /> : <FormattedText text={m.content} />}
+                  </ChatBubble>
+                )
               ))}
               {sending ? (
                 <>
                   <ChatBubble actor="customer">{sending}</ChatBubble>
-                  <p className="muted transcript__status" role="status">Assistant is replying…</p>
+                  <div className="chat-bubble chat-bubble--agent1 chat-bubble--typing"><TypingDots /></div>
+                  <p className="visually-hidden" role="status">Assistant is replying…</p>
                 </>
               ) : null}
               {awaitingReply ? (
@@ -431,6 +450,6 @@ export function BankingAgentPage() {
           ) : null}
         </aside>
       </div>
-    </>
+    </div>
   );
 }

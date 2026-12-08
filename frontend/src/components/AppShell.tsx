@@ -7,7 +7,7 @@ import { StatusPill, type Tone } from "./shared";
 import { loadTabLocations, saveTabLocations } from "./tabMemory";
 
 export const BRAND_NAME = "Meridian Bank";
-export const PLATFORM_NAME = "AgentIQ Agent Evaluation Platform";
+export const PLATFORM_NAME = "Chase AgentIQ Evaluation Platform";
 
 type ApiState =
   | { kind: "loading" }
@@ -45,6 +45,8 @@ export function AppShell() {
   }, []);
 
   const apiStatus = describeApi(api);
+  // The whole left menu can be folded to a narrow strip of numbers, to give the tabs more room.
+  const [navOpen, setNavOpen] = useState(true);
 
   return (
     <div className="app">
@@ -54,7 +56,6 @@ export function AppShell() {
           <span className="app-header__logo" aria-hidden="true">AQ</span>
           <div>
             <div className="app-header__name">{PLATFORM_NAME}</div>
-            <div className="app-header__sub">{BRAND_NAME} · Retail banking</div>
           </div>
         </div>
         <div className="app-header__meta">
@@ -62,14 +63,19 @@ export function AppShell() {
         </div>
       </header>
       <div className="app-body">
-        <div className="sidebar">
+        <div className={`sidebar${navOpen ? "" : " sidebar--collapsed"}`}>
+        <button type="button" className="nav-toggle" aria-expanded={navOpen}
+          aria-label={navOpen ? "Collapse the menu" : "Expand the menu"}
+          onClick={() => setNavOpen((open) => !open)}>
+          <span aria-hidden="true">{navOpen ? "‹" : "›"}</span>
+        </button>
         <nav aria-label="Primary">
           <ol className="sidebar__list">
             {TABS.map((tab, index) => (
               <li key={tab.path}>
                 <NavLink to={{ pathname: tab.path, search: tabLocations[tab.path] ?? "" }} className="sidebar__link">
                   <span className="sidebar__index" aria-hidden="true">{index + 1}</span>
-                  {tab.label}
+                  <span className="sidebar__label">{tab.label}</span>
                 </NavLink>
               </li>
             ))}

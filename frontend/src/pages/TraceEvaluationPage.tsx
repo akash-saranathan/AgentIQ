@@ -266,6 +266,8 @@ export function TraceEvaluationPage() {
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
   const [query, setQuery] = useState("");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
+  // The conversation list can be folded away to give the trace more room.
+  const [listOpen, setListOpen] = useState(true);
   const [resultFilter, setResultFilter] = useState<ResultFilter>("all");
   const [view, setView] = useState<"turns" | "log">("turns");
   const [openTurns, setOpenTurns] = useState<Set<number>>(new Set());
@@ -305,6 +307,8 @@ export function TraceEvaluationPage() {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (conversations ?? []).filter((c) => {
+      // Only finished conversations are evaluated here; an open chat is still in progress.
+      if (c.status !== "completed") return false;
       if (sourceFilter !== "all" && sourceOf(c) !== sourceFilter) return false;
       if (resultFilter === "none" && c.verdict) return false;
       if (resultFilter === "older" && c.current_logic !== false) return false;
@@ -367,8 +371,13 @@ export function TraceEvaluationPage() {
         description="What happened in a conversation, turn by turn, and how it scored against the rubric."
         meta={<SourceLabel>Conversations: live chats, offline replays and imported or review cases, each tagged</SourceLabel>}
       />
-      <div className="trace-page">
+      <div className={`trace-page${listOpen ? "" : " trace-page--collapsed"}`}>
         <section className="panel conv-browser" aria-labelledby="list-heading">
+          <button type="button" className="pane-toggle" aria-expanded={listOpen}
+            aria-label={listOpen ? "Hide conversation list" : "Show conversation list"}
+            onClick={() => setListOpen((open) => !open)}>
+            <span aria-hidden="true">{listOpen ? "‹" : "›"}</span>
+          </button>
           <h2 id="list-heading" className="section-title">Conversations</h2>
           <div className="conv-filters" role="group" aria-label="Find a conversation">
             <label className="field">
