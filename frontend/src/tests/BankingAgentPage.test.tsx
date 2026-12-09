@@ -128,7 +128,7 @@ describe("Banking Agent page (Tab 1)", () => {
     expect(screen.queryByText("Assistant is replying…")).not.toBeInTheDocument();
     expect(screen.getByText("No tool calls in the last reply.")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "End conversation" }));
+    await userEvent.click(screen.getByRole("button", { name: "End chat" }));
     expect(await screen.findByText(/Conversation ended\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Review in Annotation" })).toHaveAttribute("href", "/annotation?case=CONV-TEST1");
     expect(screen.queryByRole("textbox", { name: "Your message" })).not.toBeInTheDocument();
@@ -161,6 +161,55 @@ describe("Banking Agent page (Tab 1)", () => {
     expect(box).toHaveTextContent("Card payment$500.00FromEveryday Checking (••••1001)ToRewards Card (••••4242)Expires14:30 UTC");
     expect(screen.getByText("prepare_payment · succeeded")).toBeInTheDocument();
     expect(screen.getAllByText(/· succeeded$/)).toHaveLength(1);
+  });
+
+  it("suggests first questions under the greeting, sends one when picked, and offers Yes / No while an approval waits", async () => {
+    const pending = { action_id: "PA-1", action_type: "payment", amount: "$500.00", expires_at: "2026-11-05T14:30:00+00:00",
+      source: "Everyday Checking (...1001)", target: "Rewards Card (...4242)" };
+    const after = { ...started, pending_action: pending, messages: [...started.messages,
+      { seq: 2, actor: "customer", content: "Pay my credit card", created_at: "t" },
+      { seq: 3, actor: "agent1", content: "Please confirm: pay $500.00 from Everyday Checking (...1001).", created_at: "t" }] };
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/scenarios")) return json(scenarios);
+      if (url.endsWith("/api/conversations") && init?.method === "POST") return json(started, 201);
+      if (url.endsWith("/messages")) {
+        sent.push((JSON.parse(String(init?.body)) as { content: string }).content);
+        return json({ conversation_id: "CONV-TEST1", reply: after.messages[2], pending_action: pending, tool_calls: [] });
+      }
+      if (url.endsWith("/api/conversations/CONV-TEST1")) return json(after);
+      return json({}, 404);
+    }));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Start conversation" }));
+
+    const starters = await screen.findByRole("group", { name: "Suggested replies" });
+    expect(within(starters).getAllByRole("button").map((b) => b.textContent))
+      .toEqual(["Check my balance", "Show my recent transactions", "Pay my credit card", "Transfer money", "Dispute a charge"]);
+    await userEvent.click(within(starters).getByRole("button", { name: "Pay my credit card" }));
+    expect(sent).toEqual(["Pay my credit card"]);
+
+    // The approval is waiting: the suggestions are now the two answers it accepts.
+    const answers = await screen.findByRole("group", { name: "Suggested replies" });
+    await waitFor(() => expect(within(answers).getAllByRole("button").map((b) => b.textContent)).toEqual(["Yes", "No"]));
+  });
+
+  it("shows replies without Markdown leftovers, and account numbers the way banks write them", async () => {
+    const raw = "Here are your balances:\n\n* **Everyday Checking** (`****4821`): $4,250.00\n* **Standard Savings** (\\*\\*\\*\\*9174): $12,800.00";
+    const view = { ...started, conversation_id: "CONV-MD", messages: [...started.messages,
+      { seq: 2, actor: "customer", content: "Balances?", created_at: "t" }, { seq: 3, actor: "agent1", content: raw, created_at: "t" }] };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/scenarios")) return json(scenarios);
+      if (url.endsWith("/api/conversations/CONV-MD")) return json(view);
+      return json({}, 404);
+    }));
+    renderPage("/banking-agent?conversation=CONV-MD");
+
+    expect(await screen.findByText("Everyday Checking (...4821): $4,250.00")).toBeInTheDocument();
+    expect(screen.getByText("Standard Savings (...9174): $12,800.00")).toBeInTheDocument();
+    expect(screen.getByRole("log", { name: "Transcript" })).not.toHaveTextContent(/[`\\*]/);
   });
 });
 

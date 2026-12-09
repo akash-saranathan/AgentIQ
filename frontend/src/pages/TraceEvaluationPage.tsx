@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import type { EvaluationRecord, Verdict } from "../api/evaluation";
 import { eventLabel, fetchTrace, listConversations, type ConversationListItem, type TraceEvent, type TraceView } from "../api/trace";
 import { provenance, scenarioName } from "../api/labels";
-import { Disclosure, EmptyState, ErrorState, InfoTip, LoadingState, SourceLabel, StatusPill, type Tone } from "../components/shared";
+import { AGENT_NAME, Disclosure, EmptyState, ErrorState, InfoTip, LoadingState, SourceLabel, StatusPill, type Tone } from "../components/shared";
 import { EvaluationPanel, type EvidenceLocator } from "./EvaluationPanel";
 import { PageHeader } from "./PageHeader";
 import { argsText, consentText, groupTurns, noticeText, refIndex, toolOutcome, turnAnchor, type Turn } from "./traceTurns";
@@ -167,7 +167,7 @@ function TurnCard({ turn, open, onToggle, highlight }: {
         <div key={r.event.event_id} className="turn-row turn-row--start">
           <div className={`turn-msg turn-msg--agent${r.harness ? " turn-msg--harness" : ""}${marked(r.messageId)}`}>
             <div className="turn-msg__actor">
-              {r.harness ? "Confirmation request (written by the harness, not the model)" : "Banking assistant"}
+              {r.harness ? "Confirmation request (written by the harness, not the model)" : AGENT_NAME}
             </div>
             <p>{r.text}</p>
           </div>

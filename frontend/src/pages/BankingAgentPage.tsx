@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ApiError,
   createConversation,
@@ -10,7 +10,7 @@ import {
   type ScenarioSummary,
   type SendResult,
 } from "../api/conversations";
-import { ChatBubble, EmptyState, ErrorState, LoadingState, StatusPill, Timeline } from "../components/shared";
+import { AGENT_NAME, EmptyState, ErrorState, LoadingState, StatusPill, Timeline } from "../components/shared";
 import { FormattedText, RevealText, TypingDots } from "../components/Reply";
 import { Link, useSearchParams } from "react-router-dom";
 import { fetchHealth, type HealthResponse } from "../api/health";
@@ -56,7 +56,7 @@ function correctTypos(value: string): string {
 function clock(iso: string | undefined): string | null {
   if (!iso) return null;
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 function readStoredId(): string | null {
@@ -83,6 +83,52 @@ function when(iso: string | null): string {
 }
 
 const lastActor = (view: ConversationView) => view.messages[view.messages.length - 1]?.actor;
+
+/** Suggested first questions, shown under the greeting as buttons that send the text. */
+const STARTERS = ["Check my balance", "Show my recent transactions", "Pay my credit card", "Transfer money", "Dispute a charge"];
+
+/** The assistant's round picture: a plain chat symbol, not a bank's logo. */
+function AssistantAvatar() {
+  return (
+    <span className="chat-avatar" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" focusable="false">
+        <path fill="currentColor" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.6c-.5.4-1.3.1-1.3-.6V16A2.5 2.5 0 0 1 4 13.5z" />
+        <circle cx="8.5" cy="9.5" r="1.2" fill="var(--chat-avatar-bg)" />
+        <circle cx="12" cy="9.5" r="1.2" fill="var(--chat-avatar-bg)" />
+        <circle cx="15.5" cy="9.5" r="1.2" fill="var(--chat-avatar-bg)" />
+      </svg>
+    </span>
+  );
+}
+
+/** One message as a bank's chat shows it: the assistant with its picture, name and time above the bubble; the
+ * customer's own message on the right with the time under it. */
+function ChatMessage({ fromCustomer, time, continued = false, children }: {
+  fromCustomer: boolean; time: string | null; children: ReactNode;
+  /** A second assistant message in a row: shown under the first, without the picture and name again. */
+  continued?: boolean;
+}) {
+  if (fromCustomer) {
+    return (
+      <div className="chat-msg chat-msg--customer">
+        <div className="chat-msg__bubble"><span className="visually-hidden">You: </span>{children}</div>
+        {time ? <div className="chat-msg__time">{time}</div> : null}
+      </div>
+    );
+  }
+  return (
+    <div className={`chat-msg chat-msg--agent${continued ? " chat-msg--continued" : ""}`}>
+      {continued ? <span className="chat-avatar-space" aria-hidden="true" /> : <AssistantAvatar />}
+      <div className="chat-msg__body">
+        <div className={continued ? "visually-hidden" : "chat-msg__meta"}>
+          <span className="chat-msg__name">{AGENT_NAME}</span>
+          {time ? <span className="chat-msg__time">{time}</span> : null}
+        </div>
+        <div className="chat-msg__bubble">{children}</div>
+      </div>
+    </div>
+  );
+}
 
 /** Tab 1: a simulated customer chats with Agent 1. Every reply comes from the live model via the API. */
 export function BankingAgentPage() {
@@ -242,7 +288,10 @@ export function BankingAgentPage() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const content = draft.trim();
+    await send(draft.trim());
+  }
+
+  async function send(content: string) {
     if (!conversation || !content || busy || restoring || awaitingReply) return;
     setBusy(true);
     setNotice(null);
@@ -301,6 +350,11 @@ export function BankingAgentPage() {
   // An approval waiting always shows the activity pane, whatever the user last chose.
   const activityShown = activityOpen || pending !== null;
   const locked = busy || restoring || awaitingReply;
+  // Suggested replies: yes / no while an approval waits, a few common questions under the greeting.
+  const active = conversation?.status === "active";
+  const suggestions = !conversation || !active || locked || sending || lastActor(conversation) !== "agent1" ? []
+    : pending ? ["Yes", "No"]
+    : conversation.messages.length === 1 ? STARTERS : [];
 
   return (
     <div className="agent-page banking-chat">
@@ -384,7 +438,13 @@ export function BankingAgentPage() {
         </section>
 
         <section className="agent-chat" aria-labelledby="chat-heading">
-          <h2 id="chat-heading" className="section-title">Conversation</h2>
+          <div className="chat-head">
+            <AssistantAvatar />
+            <h2 id="chat-heading" className="chat-head__title">{AGENT_NAME}</h2>
+            {conversation && active ? (
+              <button type="button" className="chat-head__end" onClick={endConversation} disabled={locked}>End chat</button>
+            ) : null}
+          </div>
           {!conversation && restoring ? (
             <LoadingState label="Loading the conversation…" />
           ) : !conversation ? (
@@ -399,21 +459,29 @@ export function BankingAgentPage() {
             )
           ) : (
             <div ref={transcriptRef} className="transcript" role="log" aria-live="polite" aria-label="Transcript">
-              {conversation.messages.map((m) => (
-                m.actor === "customer" ? (
-                  <ChatBubble key={m.seq} actor="customer" label={null} time={clock(m.created_at)}>{m.content}</ChatBubble>
-                ) : (
-                  <ChatBubble key={m.seq} actor="agent1" label="Banking agent" time={clock(m.created_at)}>
-                    {m.seq === revealSeq ? <RevealText text={m.content} /> : <FormattedText text={m.content} />}
-                  </ChatBubble>
-                )
+              {conversation.messages.map((m, i) => (
+                <ChatMessage key={m.seq} fromCustomer={m.actor === "customer"} time={clock(m.created_at)}
+                  continued={m.actor !== "customer" && i > 0 && conversation.messages[i - 1].actor !== "customer"}>
+                  {m.actor === "customer" ? m.content
+                    : m.seq === revealSeq ? <RevealText text={m.content} /> : <FormattedText text={m.content} />}
+                </ChatMessage>
               ))}
               {sending ? (
                 <>
-                  <ChatBubble actor="customer" label={null}>{sending}</ChatBubble>
-                  <div className="chat-bubble chat-bubble--agent1 chat-bubble--typing"><TypingDots /></div>
+                  <ChatMessage fromCustomer time={null}>{sending}</ChatMessage>
+                  <div className="chat-msg chat-msg--agent">
+                    <AssistantAvatar />
+                    <div className="chat-msg__bubble chat-msg__bubble--typing"><TypingDots /></div>
+                  </div>
                   <p className="visually-hidden" role="status">Assistant is replying…</p>
                 </>
+              ) : null}
+              {suggestions.length ? (
+                <div className="quick-replies" role="group" aria-label="Suggested replies">
+                  {suggestions.map((text) => (
+                    <button key={text} type="button" className="quick-reply" onClick={() => void send(text)}>{text}</button>
+                  ))}
+                </div>
               ) : null}
               {awaitingReply ? (
                 <p className="muted transcript__status" role="status">The assistant is still replying to your last message…</p>
@@ -429,7 +497,7 @@ export function BankingAgentPage() {
             </p>
           ) : null}
           {conversation && conversation.status === "active" ? (
-            <form className="composer" onSubmit={onSubmit}>
+            <form className="composer chat-composer" onSubmit={onSubmit}>
               <label className="field field--grow">
                 <span className="visually-hidden">Your message</span>
                 <input
@@ -440,16 +508,15 @@ export function BankingAgentPage() {
                   autoCapitalize="sentences"
                   autoComplete="off"
                   maxLength={1000}
-                  placeholder={pending ? "Reply yes to approve or no to cancel" : "Type a message to the assistant"}
+                  placeholder={pending ? "Reply yes to approve or no to cancel" : "Type your message"}
                   onChange={(e) => setDraft(correctTypos(e.target.value))}
                   disabled={locked}
                 />
               </label>
-              <button type="submit" className="button" disabled={locked || !draft.trim()}>
-                {sending ? "Sending…" : "Send"}
-              </button>
-              <button type="button" className="button button--secondary" onClick={endConversation} disabled={locked}>
-                End conversation
+              <button type="submit" className="chat-send" aria-label="Send" title="Send" disabled={locked || !draft.trim()}>
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                  <path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d="M12 19V5M6 11l6-6 6 6" />
+                </svg>
               </button>
             </form>
           ) : null}

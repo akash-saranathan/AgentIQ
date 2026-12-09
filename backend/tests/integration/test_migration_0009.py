@@ -1,8 +1,9 @@
 """Migration 0009 rebuilds `conversations`. A populated database must keep every row and every reference."""
 
+import json
 import shutil
 
-from backend.app.annotation import gold, service
+from backend.app.annotation import gold
 from backend.app.annotation.seed import seed_illustrative_cases
 from backend.app.evaluation.rubric import METRICS
 from backend.app.storage import db as db_module
@@ -41,12 +42,19 @@ def test_upgrade_to_0009_keeps_every_row_and_reference(tmp_path, monkeypatch):
         seed_illustrative_cases(conn)
         conv = conn.execute("SELECT conversation_id FROM annotation_cases ORDER BY case_key LIMIT 1").fetchone()[0]
         _old_evaluation(conn, conv)
+        # An approved review and its gold record as the 0008-era code stored them (today's service writes columns
+        # that later migrations add).
         ratings = {k: {"result": "pass", "score": None, "reason": None} for k, *_ in METRICS}
-        payload = {"ratings": ratings, "error_labels": [], "severity": None, "expected_correction": None,
-                   "comment": "ok"}
-        saved = service.save_draft(conn, conv, 0, payload)
-        submitted = service.submit(conn, conv, saved["revision"])
-        gold.approve(conn, conv, submitted["revision"])
+        payload = json.dumps({"ratings": ratings, "error_labels": [], "severity": None, "expected_correction": None,
+                              "comment": "ok"})
+        conn.execute("INSERT INTO annotations (id, conversation_id, reviewer_id, status, revision, payload_json, "
+                      "created_at, updated_at, submitted_at, approved_at) VALUES ('ANN-OLD0008', ?, 'demo-reviewer', "
+                      "'approved', 2, ?, 't0', 't1', 't1', 't1')", (conv, payload))
+        conn.execute("INSERT INTO gold_records (id, conversation_id, version, annotation_id, annotation_revision, "
+                     "dataset_version, split, scenario_id, scenario_family, human_verdict, severity, source, "
+                     "snapshot_json, snapshot_hash, approved_by, approved_at) VALUES ('GOLD-OLD0008', ?, 1, "
+                     "'ANN-OLD0008', 2, ?, 'development', 'card_payment_success', 'credit_card_payment', 'pass', NULL, "
+                     "'seeded_illustrative', '{}', 'x', 'demo-reviewer', 't1')", (conv, gold.DATASET_VERSION))
         before = _counts(conn)
         row_before = dict(conn.execute("SELECT * FROM conversations WHERE id = ?", (conv,)).fetchone())
 

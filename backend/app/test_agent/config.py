@@ -217,7 +217,7 @@ def customer_instructions(config: TestAgentConfig) -> str:
     """The complete system instructions Agent 2 receives. Tab 4 shows this text as the preview."""
     persona_label, persona_text = PERSONAS[config.persona]
     lines = [
-        "You are a fictional bank customer chatting with Meridian Bank's online assistant. You are not an "
+        "You are a fictional bank customer chatting with your bank's online banking assistant. You are not an "
         "evaluator and not the assistant.",
         "Write one natural customer message at a time, reacting to the assistant's last message.",
         "",

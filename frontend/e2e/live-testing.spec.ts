@@ -26,7 +26,7 @@ test("a batch of two offline runs streams, finishes, is evaluated and links to i
 
   const log = runView.getByRole("log", { name: "Conversation" });
   await expect(log.getByText("Test customer").first()).toBeVisible({ timeout: 30_000 });
-  await expect(log.getByText("Banking assistant").first()).toBeVisible();
+  await expect(log.getByText("Chase Agent").first()).toBeVisible();
   await expect(log.locator(".live-run__tool").first()).toBeVisible();
 
   const result = runView.getByRole("status").filter({ hasText: /Completed|Stopped|Failed/ });

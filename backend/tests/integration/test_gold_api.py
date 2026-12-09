@@ -32,8 +32,13 @@ def _client(tmp_path):
     return TestClient(create_app(settings, provider=ScriptedProvider(turns=[])))
 
 
-def _submit(client, cid, fail=()):
-    saved = client.put(f"/api/review/cases/{cid}/draft", json=_review(0, fail)).json()
+def _submit(client, cid, fail=(), base=0, second=True):
+    """Submit the demo reviewer's review. Since Phase 16 gold needs an agreeing independent review, so a second
+    reviewer (reviewer-b) first submits the same ratings unless second=False."""
+    if second:
+        other = client.put(f"/api/review/cases/{cid}/draft?reviewer=reviewer-b", json=_review(0, fail)).json()
+        client.post(f"/api/review/cases/{cid}/submit?reviewer=reviewer-b", json={"base_revision": other["revision"]})
+    saved = client.put(f"/api/review/cases/{cid}/draft", json=_review(base, fail)).json()
     return client.post(f"/api/review/cases/{cid}/submit", json={"base_revision": saved["revision"]}).json()
 
 
@@ -68,7 +73,7 @@ def test_gold_flow_over_http(tmp_path):
     assert listing["counts"] == {"approved": 2, "versions": 2, "pass": 1, "fail": 1, "development": 2,
                                  "holdout": 0, "shown": 2}
     assert listing["dataset_version"] == gold.DATASET_VERSION
-    assert listing["approval_workflow"].startswith("simplified")
+    assert listing["approval_workflow"].startswith("consistency-checked")
     assert set(listing["metric_labels"]) == set(METRIC_KEYS)
     assert [r["human_verdict"] for r in only_fail["records"]] == ["fail"]
     assert only_fail["counts"]["approved"] == 2  # totals are not hidden by the filter
@@ -97,8 +102,7 @@ def test_reopen_after_approval_then_reapprove_makes_version_two(tmp_path):
         sub = _submit(client, cid)
         client.post(f"/api/review/cases/{cid}/approve", json={"base_revision": sub["revision"]})
         reopened = client.post(f"/api/review/cases/{cid}/reopen", json={"base_revision": sub["revision"]}).json()
-        saved = client.put(f"/api/review/cases/{cid}/draft", json=_review(reopened["revision"])).json()
-        resub = client.post(f"/api/review/cases/{cid}/submit", json={"base_revision": saved["revision"]}).json()
+        resub = _submit(client, cid, base=reopened["revision"], second=False)
         second = client.post(f"/api/review/cases/{cid}/approve", json={"base_revision": resub["revision"]}).json()
         latest = client.get("/api/gold").json()
         every = client.get("/api/gold", params={"all_versions": "true"}).json()
@@ -130,7 +134,7 @@ def test_upgrade_to_0007_keeps_existing_reviews(tmp_path, monkeypatch):
 
         monkeypatch.undo()
         assert migrate(conn) == ["0007_gold", "0008_test_agents", "0009_test_runs", "0010_analytics", "0011_indexes",
-                                 "0012_evaluation_details"]
+                                 "0012_evaluation_details", "0013_annotation_consistency"]
         row = conn.execute("SELECT * FROM annotations WHERE id = 'ANN-OLD'").fetchone()
         assert (row["status"], row["revision"], row["submitted_at"], row["approved_at"]) == ("submitted", 3, "t1", None)
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []

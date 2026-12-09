@@ -52,6 +52,9 @@ function RunView({ runId, onFinished, onSummary }: { runId: string; onFinished: 
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [stopping, setStopping] = useState(false);
+  // True when the run had already finished before this page opened it: its conversation is shown in full at once,
+  // with no message-by-message replay, so a finished run never looks like one in progress.
+  const [stored, setStored] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const onFinishedRef = useRef(onFinished);
   useEffect(() => { onFinishedRef.current = onFinished; }, [onFinished]);
@@ -70,7 +73,7 @@ function RunView({ runId, onFinished, onSummary }: { runId: string; onFinished: 
       if (!active) return;
       setRun(loaded);
       add(loaded.events ?? []);
-      if (FINAL.includes(loaded.status)) return;
+      if (FINAL.includes(loaded.status)) { setStored(true); return; }
       const last = Math.max(0, ...(loaded.events ?? []).map((e) => e.seq));
       source = new EventSource(runEventsUrl(runId, last));
       const handle = (message: MessageEvent<string>) => {
@@ -97,18 +100,18 @@ function RunView({ runId, onFinished, onSummary }: { runId: string; onFinished: 
   }, [running]);
 
   const ordered = [...events.values()].sort((a, b) => a.seq - b.seq);
-  // Messages and tool steps appear one at a time, like a chat, even when the run (or a stored run) has already
-  // produced them all: each one waits a moment after the previous one is shown.
+  // While a run is in progress, messages and tool steps appear one at a time, like a chat: each one waits a moment
+  // after the previous one is shown. A run that had already finished is shown in full at once.
   const paced = ordered.filter((e) => e.type === "message" || e.type === "tool_finished");
   const [shown, setShown] = useState(0);
-  const visible = paced.slice(0, shown);
+  const visible = stored ? paced : paced.slice(0, shown);
   useEffect(() => {
-    if (shown >= paced.length) return;
+    if (stored || shown >= paced.length) return;
     const next = paced[shown];
     const wait = shown === 0 ? 300 : next.type === "message" ? 1000 : 500;
     const timer = setTimeout(() => setShown((n) => n + 1), wait);
     return () => clearTimeout(timer);
-  }, [shown, paced]);
+  }, [stored, shown, paced]);
   // Keep the newest message in view by scrolling the log box only, never the page.
   useEffect(() => {
     const box = end.current;
@@ -117,7 +120,7 @@ function RunView({ runId, onFinished, onSummary }: { runId: string; onFinished: 
 
   const finalEvent = ordered.find((e) => e.type === "run_terminal")?.data;
   const finalVerdict = ordered.find((e) => e.type === "evaluation_finished")?.data.verdict;
-  const done = Boolean(finalEvent) && shown >= paced.length;
+  const done = Boolean(finalEvent) && (stored || shown >= paced.length);
   const stopText = finalEvent ? STOP_REASON_TEXT[text(finalEvent.stop_reason)] ?? text(finalEvent.stop_reason) : "";
   const verdict = finalVerdict ? text(finalVerdict) : null;
   useEffect(() => {
@@ -193,7 +196,7 @@ function RunView({ runId, onFinished, onSummary }: { runId: string; onFinished: 
             return (
               <div key={e.id} className={`live-turn ${fromCustomer ? "live-turn--end" : "live-turn--start"}`}>
                 <ChatBubble numbered actor={fromCustomer ? "agent2" : "agent1"}>
-                  <RevealText text={text(e.data.text)} />
+                  <RevealText text={text(e.data.text)} instant={stored} />
                   {!delivered ? <div className="muted">Not sent: {text(e.data.note)}</div> : null}
                 </ChatBubble>
               </div>

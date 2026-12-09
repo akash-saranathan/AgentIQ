@@ -111,6 +111,25 @@ describe("Live Testing (Tab 5)", () => {
     expect(FakeEventSource.instances[0].url).toBe("/api/test-runs/RUN-1/events?after=1");
   });
 
+  it("shows a run that had already finished in full at once, with no replay and no stream", async () => {
+    stub((url) => (url.startsWith("/api/test-runs/RUN-1") ? json(run({
+      status: "completed", stop_reason: "customer_done", finished_at: "2026-12-05T10:00:30Z", events: [
+        ev(1, "run_started", { config_name: "Cautious payer" }),
+        ev(2, "message", { speaker: "agent1", text: "Hello, how can I help?", delivered: true }),
+        ev(3, "message", { speaker: "customer", text: "I'd like to pay my card.", delivered: true }),
+        ev(4, "run_terminal", { status: "completed", stop_reason: "customer_done" }),
+      ] })) : undefined));
+    renderAt("/live-testing?run=RUN-1");
+
+    await screen.findByText(/Cautious payer · run 1/);
+    // Both messages are there straight away, whole: nothing types out or arrives one by one.
+    const log = screen.getByRole("log", { name: "Conversation" });
+    expect(within(log).getByText("Hello, how can I help?")).toBeInTheDocument();
+    expect(within(log).getByText("I'd like to pay my card.")).toBeInTheDocument();
+    expect(screen.queryByText("Waiting for the next message…")).not.toBeInTheDocument();
+    expect(FakeEventSource.instances).toHaveLength(0);
+  });
+
   it("opened with nothing selected and every batch finished, it shows no run", async () => {
     stub((url) => {
       if (url.startsWith("/api/test-runs/batches?")) {
@@ -165,7 +184,7 @@ describe("Live Testing (Tab 5)", () => {
     const log = screen.getByRole("log", { name: "Conversation" });
     expect(within(log).getAllByText("Pay $500 on my card.")).toHaveLength(1);
     expect(within(log).getByText("Test customer")).toBeInTheDocument();
-    expect(within(log).getByText("Banking assistant")).toBeInTheDocument();
+    expect(within(log).getByText("Chase Agent")).toBeInTheDocument();
     expect(within(log).getByText("prepare_payment")).toBeInTheDocument();
     // Both agents are numbered, and the progress shows the conversation under way.
     expect(within(log).getByText("Agent 1")).toBeInTheDocument();

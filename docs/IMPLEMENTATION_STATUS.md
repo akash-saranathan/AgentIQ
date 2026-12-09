@@ -746,3 +746,175 @@ Dashboards already count only the latest evaluation of each conversation and not
   - The older-logic count on the dashboards covers all stored data, not the active filters. The notice says so.
   - After the reveal, the Annotation comparison sits at the bottom of the narrow review column. Moving it under the transcript is listed as a follow-up.
   - Amounts are tied to their subject by keywords and names near them in the same clause. An amount with no clear subject is reported as unverifiable rather than passed, so unusual wording can lower factual accuracy without an agent error.
+
+## Phase 16 — Annotation Consistency Agent (owner's brief, 2026-12-08)
+
+Branch `phase-16-annotation-consistency`, from `main` at `a4ea5e9`. Decisions D-127 to D-130.
+
+### 16.1 Inspection and plan
+
+Before this phase there was one reviewer identity (`demo-reviewer`). The table already allowed one review per conversation and reviewer (`UNIQUE (conversation_id, reviewer_id)`), but every endpoint used the fixed identity, so the reviewer approved their own review on their own. Only the current state of a review was kept, with no history. Reviews did not record the rubric they were made under. Gold approval checked only that the review was submitted at the expected revision.
+
+The plan, as built:
+1. Reviewers named on every call, separate rows, revision history, rubric version (migration 0013).
+2. A consistency engine apart from the evaluation engine (`backend/app/consistency/`):
+   - exact comparison by query;
+   - semantic comparison through the existing Gemini provider with its own prompt;
+   - a pure calculation;
+   - stored runs and results.
+3. The gold gate in `gold.approve`, plus the snapshot block.
+4. The API (`/api/consistency`, a reviewer on `/api/review`).
+5. The new tab, plus the reviewer selector and panels on the Annotation page.
+6. Four demonstration scenarios, run through the real pipeline.
+
+The agent's Consistency metric (Phase 5) and evaluator calibration (Phase 7) are not changed.
+
+### 16.2–16.8 What was built
+
+**Database: migration `0013_annotation_consistency.sql`.**
+- `annotations.rubric_version`; existing rows are backfilled as `rubric-1.0`, new reviews get `rubric-2.0`.
+- `annotation_revisions`, append-only (update and delete triggers abort). It is backfilled with each existing review's state, marked `recorded_before_history`.
+- `consistency_configs`, versioned; version 1 holds the defaults.
+- `consistency_comparisons`: rules or model, with status compared, unavailable or error. Each row stores the result JSON, an input hash, the model, the prompt version and the configuration version.
+- `consistency_runs`, with the trigger, configuration version, fingerprint and model calls.
+- `consistency_results`: one row per group and run, holding the status, both scores, the members, findings, observation and comparison IDs.
+- `consistency_resolutions`.
+
+**Backend.**
+- `app/annotation/reviewers.py`: the three fictional reviewers and the legacy identity.
+- `app/annotation/service.py`: the reviewer on every operation, `record_revision`, `revision_history`, and `other_reviews` (hidden until the reviewer's own review is submitted).
+- `app/consistency/`:
+  - `config.py`: the Pydantic configuration (unknown fields refused), help text for each field, versions.
+  - `evidence.py`: material facts, and the evidence package (authoritative evidence, untrusted transcript, untrusted reviewer notes without labels).
+  - `comparator.py`: the system prompt `consistency-prompt-1.0`, the prompt builder, Pydantic output models, ID checks, two attempts, and provider errors mapped to unavailable.
+  - `engine.py`: candidates, cache, cliques, calculation, observation, runs, summary, group detail, gate, snapshot block, resolution.
+  - `demo.py`: the four scenarios.
+- `app/annotation/gold.py`: the gate (`ConsistencyBlocked`), revalidation, `annotation_consistency` in the snapshot, `approved_by` set to the approving reviewer.
+- `app/api/review.py`: a `reviewer` parameter on every route, `GET /api/review/reviewers`, and the case's `consistency` and `other_reviews`. Submission runs the check for that conversation; reopening reruns it without model calls; approval returns `409 CONSISTENCY_BLOCKED` with reasons.
+- `app/api/consistency.py`:
+  - `GET /api/consistency` (`?status=`);
+  - `GET /api/consistency/groups/{id}`;
+  - `GET` and `PUT /api/consistency/config`;
+  - `POST /api/consistency/run`;
+  - `POST /api/consistency/seed`;
+  - `POST /api/consistency/groups/{id}/resolve`.
+- The demo reset also holds the consistency locks.
+
+**Frontend.**
+- New tab 4, "Annotation Consistency" (`AnnotationConsistencyPage.tsx`, `api/consistency.ts`), with:
+  - the three concepts;
+  - a summary (six figures);
+  - actions ("Acting as", run the check, add the demonstration groups, an outdated-results notice);
+  - the configuration, with help on each field, advanced settings collapsed, and saves as new versions;
+  - the groups table with status filters, conflicts first;
+  - the group view:
+    - a comparison at a glance;
+    - the observation and findings;
+    - reviewer cards side by side, with the differing ones marked;
+    - why the conversations were compared;
+    - the conversations, with cited messages and tool evidence;
+    - the resolution form, the resolution history and the not-grouped pairs;
+    - the audit trail and the raw JSON.
+- Annotation & Gold:
+  - a "Reviewing as" selector;
+  - the queue shows "Your review" and how many reviews were submitted;
+  - an "Agreement with other reviewers" panel;
+  - an "Other reviewers" panel, with ratings hidden until the reviewer submits;
+  - when approval is blocked, the reason and a link to the new tab.
+- The later tabs move one place down the sidebar (5 to 8). Their pages are unchanged.
+
+**Demonstration scenarios** (seeded on request, labelled `seeded_illustrative: annotation consistency demonstration`). Each conversation is produced by the real Banking Agent service with the scripted provider, then reviewed by fictional reviewers. The real pipeline then checks it; no verdict is stored by the seed.
+1. Checking balance: Avery Pass, Blake Fail on factual accuracy. Same conversation, so Inconsistent, 50%.
+2. $500 and $300 card payments, each with a valid approval: Avery passes policy compliance, Blake fails it. Similar conversations, so the model is needed.
+3. Two dismissive replies to a dispute: Avery and Casey both fail tone with score 2. Similar conversations.
+4. A $200 card payment: Avery and Casey both pass. Same conversation, so Consistent.
+
+An authorized and an unauthorized payment are never paired (unit test).
+
+### Verification
+
+All offline, with no model calls. No live Gemini call was made in this phase.
+
+**Backend.** 344 passed, 1 skipped (the opt-in live test). That is 28 more than before:
+- `tests/unit/test_consistency.py`: 25 tests from 20 functions;
+- `tests/integration/test_consistency_api.py`: 3 tests.
+
+They cover:
+- separate rows per reviewer, no overwriting, and hidden ratings;
+- append-only history;
+- the score formula for 2 and 3 reviewers;
+- a Pass vs Fail conflict at any threshold;
+- Pending, and one vote per reviewer;
+- score gaps and severity;
+- cliques without chaining;
+- exact comparison without a model;
+- semantic grouping with a scripted model double: 2 calls, then reuse from the cache, and no labels in the prompt;
+- rules excluding an unauthorized payment with no model call;
+- "not comparable" from the model;
+- error and unavailable with no score;
+- rejection of unknown or one-sided evidence IDs;
+- the gate blocking and passing, through the service and through a direct API call;
+- Pending and Unavailable blocking;
+- revalidation of outdated results, including after a configuration change;
+- reconcile, then Resolved, then approval;
+- returning reviews for correction, then Resolved after resubmission;
+- configuration versions and validation;
+- the demonstration data run through the real pipeline.
+
+Existing tests were adjusted only where the new rule applies:
+- Gold approval now needs an agreeing second review, so the gold test helpers submit one.
+- The schema version is 13.
+- The 0009 upgrade test inserts its pre-0013 rows directly.
+
+**Offline probe** on a scratch database, after seeding and one run: 32 groups.
+- 15 Consistent.
+- 1 Inconsistent: scenario 1, factual accuracy, 50%.
+- 16 Unavailable: the pairs in scenarios 2 and 3, 8 metrics each, with no model configured.
+
+After a reconciliation to Pass (Casey), the group was Resolved at 100%. Blake's review gained revision 3, "adjudicated", and revision 2 (Fail) stayed in the history.
+
+**Frontend.** Typecheck, lint and build are clean. Vitest: 89 tests in 14 files pass. New ones:
+- `AnnotationConsistencyPage.test.tsx`, 5 tests:
+  - the concepts and the summary;
+  - the filters;
+  - a conflict side by side, then a resolution request with the expected body;
+  - an Unavailable group with no score;
+  - configuration saving and advanced settings.
+- Two Annotation page tests:
+  - switching reviewer reloads that reviewer's case, with other reviewers' ratings hidden;
+  - a blocked approval shows the reason and the link.
+
+**Browser** (offline backend on a scratch database, served on ports 8010 and 5180): 31 passed, 1 skipped by design (the layout test runs on one viewport only). Changes:
+- `annotation-consistency.spec.ts` is new: it adds the demonstration groups, opens the conflict side by side, and records a resolution as Casey (desktop project; a rerun finds it already resolved). It also checks that an Unavailable group shows no score.
+- `gold.spec.ts`: Blake submits first, then Avery submits and approves.
+- The shell and accessibility specs include the eighth tab. The form-label check covers the new configuration with its advanced settings open.
+
+The suite was run twice on the same database, which exercised both the resolve path and the already-resolved path.
+
+**Found while checking the screenshots, and fixed:**
+- The configuration showed the raw ID `system-defaults`.
+- The groups table and the observations called the agent metric just "Consistency". It is now "Consistency (agent metric)" on these screens.
+- An Unavailable group said "needs at least two independent reviewers; 2 so far". It now says "not measured: the comparison could not be made".
+
+**Screenshots** (`artifacts/screenshots/`, offline, fresh scratch database):
+- `phase16-consistency-overview.png`
+- `phase16-consistency-conflict.png`
+- `phase16-consistency-side-by-side.png`
+- `phase16-consistency-resolution-form.png`
+- `phase16-consistency-resolved.png`
+- `phase16-consistency-unavailable.png`
+- `phase16-consistency-config.png`
+- `phase16-annotation-reviewer-selector.png`
+
+The browser run also refreshed `phase3-banking-agent-blocked.png`, `phase7-gold-dataset.png`, `phase8-test-agent-studio.png`, `phase9-live-testing.png`, `phase10-preproduction.png` and `phase11-production-monitoring.png`. Their pages are unchanged; the sidebar now lists eight tabs. The Phase 1 shell images were kept: on a fresh database they caught the dashboard's first-visit loading message.
+
+**Not verified: live semantic comparison.** Scenarios 2 and 3 need the model. On a fresh database that is about 2 calls (one per pair, more only if an answer fails validation). It waits for the owner's go-ahead. Until then those groups show Unavailable, and the gate blocks their reviews.
+
+### Limitations
+
+- Drift between two conversations that each have enough reviewers of their own is not checked by the model (D-127).
+- In a same-conversation group, contradictory reasons behind the same rating are not examined by the model.
+- There is no sign-in. Anyone can act as any reviewer, a reviewer in the group can record its resolution, and reviewers approve their own agreed reviews (simplified workflow).
+- Reviews made before this phase (`rubric-1.0`) are compared only with each other. An approved one keeps its gold record. Any save or resubmission records the review under `rubric-2.0`, so a new approval needs the review resubmitted and an agreeing `rubric-2.0` review from another reviewer.
+- Each run recomputes every group. That is fine at demo scale (a few hundred reviews), but a larger dataset would need incremental runs.
+- The similarity estimate is the model's judgement and is shown as such. It never enters the agreement score.

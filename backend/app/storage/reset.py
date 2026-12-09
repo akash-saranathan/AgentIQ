@@ -18,6 +18,8 @@ from typing import Any
 
 from backend.app.analytics import seed_preprod, seed_production
 from backend.app.annotation import seed as review_seed
+from backend.app.consistency import demo as consistency_demo
+from backend.app.consistency import engine as consistency_engine
 
 KEEP = {"schema_migrations"}
 
@@ -39,7 +41,8 @@ def reset_demo(conn: sqlite3.Connection) -> dict[str, Any]:
     """Delete every record. Refused while a test run is queued or running. Returns the rows removed per table."""
     # Seeding runs under these locks; holding them means no dataset is half-built while its rows are deleted.
     with ExitStack() as locks:
-        for lock in (review_seed._SEED_LOCK, seed_preprod._SEED_LOCK, seed_production._SEED_LOCK):
+        for lock in (review_seed._SEED_LOCK, seed_preprod._SEED_LOCK, seed_production._SEED_LOCK,
+                     consistency_demo._LOCK, consistency_engine._LOCK):
             locks.enter_context(lock)
         conn.execute("PRAGMA foreign_keys = OFF")  # children and parents go together; order does not matter
         try:

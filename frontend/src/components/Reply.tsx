@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AGENT_NAME } from "./shared";
 
 /** Plain text only. Bold markers (**text**) from the model are removed, not shown as bold; React escapes the rest. */
 function inline(text: string): ReactNode[] {
@@ -8,11 +9,23 @@ function inline(text: string): ReactNode[] {
 const BULLET = /^\s*[-*•]\s+/;
 
 /**
+ * Removes what a person would never type in a chat: escaped Markdown (\*), code quotes (`) and masked account numbers
+ * written as asterisks, shown instead the way banks show them ("...4821"). The stored text is not changed.
+ */
+export function cleanReply(text: string): string {
+  return text
+    .replace(/\r/g, "")
+    .replace(/\\([*_`#])/g, "$1")
+    .replace(/`/g, "")
+    .replace(/[*xX•]{3,}(?=\d{4}\b)/g, "...");
+}
+
+/**
  * Shows an assistant or customer message as readable text: paragraphs and bullet lists, no bold.
  * Stray Markdown markers (heading hashes, bullet asterisks) are removed rather than shown.
  */
 export function FormattedText({ text }: { text: string }) {
-  const blocks = text.replace(/\r/g, "").split(/\n\s*\n/).filter((b) => b.trim() !== "");
+  const blocks = cleanReply(text).split(/\n\s*\n/).filter((b) => b.trim() !== "");
   return (
     <div className="reply">
       {blocks.map((block, bi) => {
@@ -40,25 +53,26 @@ export function FormattedText({ text }: { text: string }) {
 const REVEAL_TOTAL_MS = 600;
 const REVEAL_MAX_STEP_MS = 40;
 
-/** Shows a new reply word by word, like a chat assistant typing it out. The full text is shown at the end. */
-export function RevealText({ text }: { text: string }) {
+/** Shows a new reply word by word, like a chat assistant typing it out. The full text is shown at the end, or at once
+ * when `instant` is set. */
+export function RevealText({ text, instant = false }: { text: string; instant?: boolean }) {
   const tokens = useMemo(() => text.split(/(?<=\s)/), [text]);
   const step = Math.min(REVEAL_MAX_STEP_MS, Math.max(8, REVEAL_TOTAL_MS / Math.max(1, tokens.length)));
   const [shown, setShown] = useState(0);
 
   useEffect(() => {
-    if (shown >= tokens.length) return;
+    if (instant || shown >= tokens.length) return;
     const timer = window.setTimeout(() => setShown((n) => n + 1), step);
     return () => window.clearTimeout(timer);
-  }, [shown, tokens.length, step]);
+  }, [instant, shown, tokens.length, step]);
 
-  return <FormattedText text={tokens.slice(0, shown).join("")} />;
+  return <FormattedText text={instant ? text : tokens.slice(0, shown).join("")} />;
 }
 
 /** The three dots an assistant shows while it is working on a reply. */
 export function TypingDots() {
   return (
-    <span className="typing" role="img" aria-label="Assistant is typing">
+    <span className="typing" role="img" aria-label={`${AGENT_NAME} is typing`}>
       <span /><span /><span />
     </span>
   );
