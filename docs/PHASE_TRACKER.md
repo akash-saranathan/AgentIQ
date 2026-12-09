@@ -32,7 +32,7 @@ Checklist: `[x]` done · `[ ]` pending. "→ Phase N" says where a pending item 
 | 15 | Evaluation accuracy and UI/UX refinement | All | ✅ Done | 66 / 66 | 5–14 | Judge reruns (owner's go-ahead) |
 | 16 | Annotation Consistency Agent | 4 (new), 3 | 🟡 Owner: live check | 49 / 50 | 6, 7, 15 | Semantic comparisons (owner's go-ahead) |
 
-**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) is built and verified offline and pushed as branch `phase-15-eval-ui-refinement`, pull request #7 (2026-12-07): evaluation logic eval-2.0, all seven screens refined, browser suite 29 passed (1 skipped by design). Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). Phase 16 (the Annotation Consistency Agent, added 2026-12-08) is built and verified offline on branch `phase-16-annotation-consistency`, not yet pushed: backend 344 passed (1 skipped), frontend 89, browser suite 31 passed (1 skipped by design). It also closes Phase 6's multiple-reviewers item. 606 of 612 sub-tasks done (99%). Open: the owner's live check of the semantic comparison (Phase 16), and 5 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5) and the owner's quota check (Phase 9).
+**Progress:** phases 0–14 built; Phase 15 (the owner's refinement brief, added 2026-12-07) is built and verified offline and pushed as branch `phase-15-eval-ui-refinement`, pull request #7 (2026-12-07): evaluation logic eval-2.0, all seven screens refined, browser suite 29 passed (1 skipped by design). Phase 14 is verified offline: documentation, data dictionary, demo script, final screenshots, the final browser run (29 passed, 1 skipped by design) and the clean-clone rehearsal are done. Phases 12 and 13 closed with their live checks on 2026-12-06 (smoke test, five flows, live chat → gold). Phase 16 (the Annotation Consistency Agent, added 2026-12-08) is built and verified offline on branch `phase-16-annotation-consistency`, pull request #9: backend 344 passed (1 skipped), frontend 89, browser suite 31 passed (1 skipped by design). It also closes Phase 6's multiple-reviewers item. 606 of 612 sub-tasks done (99%). Open: the owner's live check of the semantic comparison (Phase 16), and 5 optional, stretch or owner items: the Node upgrade (Phase 1), a compact account summary (Phase 3), judge confidence and a separate judge model (Phase 5) and the owner's quota check (Phase 9).
 
 **Order:** 9 (chosen by the owner) → 10 → 11 → 12 → 13 → 14, all done. Since Phase 16 the tabs are numbered 1–8: Annotation Consistency is tab 4, and the later tabs moved down one place. Phases 10 and 11 need no live model. Phase 9 needs the most model calls, so it comes after the offline phases.
 
@@ -49,10 +49,9 @@ This file is the single place to see what is done and what is not. Every piece o
 6. **Evidence goes elsewhere.** Commands, test counts and IDs go in `IMPLEMENTATION_STATUS.md`; decisions go in `DECISIONS.md`. This file only tracks tasks.
 
 ## Current work
-**Now:** Phase 16 is built and verified offline, committed on branch `phase-16-annotation-consistency` (not pushed).
+**Now:** Phase 16 and the later UI changes are in pull request #9 (branch `phase-16-annotation-consistency`), awaiting review.
 **Next:** the owner's review of Phase 16, then a pull request with the owner's go-ahead; the live check below; the owner's decisions below; optional stretch items.
 
-- [ ] Phase 16: push the branch and open a pull request (owner's go-ahead)
 - [ ] Owner's decision: stored conversations still contain "Meridian" (the old greeting and prompt, 742 of 744 conversations in the demo database, 3 gold records). Keep them as recorded, reset the demo data, or rewrite only the stored greeting text (gold records are never rewritten)
 - [ ] Owner: a Chase logo in place of "AQ" needs the official logo file from the owner; it is not redrawn here (trademark)
 - [ ] PR #8 changed screen wording without updating its tests: 14 frontend tests and some browser tests (API status text, Banking Agent scenario selector) now fail on `main` as well. Fix the tests (owner's go-ahead)
@@ -86,6 +85,7 @@ This file is the single place to see what is done and what is not. Every piece o
 Finished tasks, newest first.
 
 **2026-12-08**
+- [x] Phase 16 and the later UI changes pushed as branch `phase-16-annotation-consistency`, pull request #9 (owner's go-ahead)
 - [x] Banking Agent chat looked machine-made (owner, 2026-12-08, compared with a real bank chat): restyled like a bank chat window (D-132)
   - [x] Header with the assistant's name and End chat; picture, name and time above each assistant message, grouped when several come in a row; the customer's message on the right with the time under it; rounded message box with a round send button
   - [x] Suggested replies: five common questions under the greeting, Yes / No while an approval waits
