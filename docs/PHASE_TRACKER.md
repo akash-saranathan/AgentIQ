@@ -86,6 +86,12 @@ This file is the single place to see what is done and what is not. Every piece o
 Finished tasks, newest first.
 
 **2026-12-08**
+- [x] Banking Agent chat looked machine-made (owner, 2026-12-08, compared with a real bank chat): restyled like a bank chat window (D-132)
+  - [x] Header with the assistant's name and End chat; picture, name and time above each assistant message, grouped when several come in a row; the customer's message on the right with the time under it; rounded message box with a round send button
+  - [x] Suggested replies: five common questions under the greeting, Yes / No while an approval waits
+  - [x] Markdown leftovers (`, \*, **) removed from displayed replies; masked account numbers shown as "(...4821)"; stored text unchanged
+  - [x] Reply style in the prompt (prompt-1.5): brief, no filler, accounts as "name (...1234)", lists only for three or more items
+  - [x] Tests; browser check in both themes on a copy of the demo database
 - [x] Live Testing opened on the last run viewed and replayed it message by message, which looked like a test running now (owner, 2026-12-08). The tab now always opens clean ("No run selected"); a batch still running is still shown; an earlier run picked from Recent batches is shown in full at once, with no replay. The "saved run" notice tried first was removed at the owner's request
   - [x] Tests; browser check on a scratch database
 - [x] Main (PR #8, UI demo polish) merged into the Phase 16 branch; both sides of the stylesheet conflict kept

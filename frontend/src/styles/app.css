@@ -17,6 +17,7 @@
   --on-accent: #ffffff;
   --header-bg: #0b1f3a;
   --link: #2358a8;
+  --chat-customer-bg: #eceff6;
   --ok-bg: #eef7f1; --ok-border: #b9dcc6;
   --warn-bg: #fff7e6; --warn-border: #f0d49a; --warn-soft: #fffaf0;
   --note-bg: #fffbeb; --note-border: #f5d58a; --note-strong: #d9a520; --note-text: #7a4f00;
@@ -837,6 +838,7 @@ body { margin: 0; }
   --risk: #f0716a;
   --header-bg: #070f1d;
   --link: #8ab8f7;
+  --chat-customer-bg: #26324a;
   --ok-bg: #12301f; --ok-border: #2a5c3d;
   --warn-bg: #33270f; --warn-border: #6b5220; --warn-soft: #2a2312;
   --note-bg: #2e2610; --note-border: #6b5a22; --note-strong: #b58a1e; --note-text: #f2d48a;
@@ -862,6 +864,7 @@ body { margin: 0; }
     --risk: #f0716a;
     --header-bg: #070f1d;
     --link: #8ab8f7;
+    --chat-customer-bg: #26324a;
     --ok-bg: #12301f; --ok-border: #2a5c3d;
     --warn-bg: #33270f; --warn-border: #6b5220; --warn-soft: #2a2312;
     --note-bg: #2e2610; --note-border: #6b5a22; --note-strong: #b58a1e; --note-text: #f2d48a;
@@ -877,3 +880,42 @@ body { margin: 0; }
 .theme-switch button { font: inherit; font-size: 0.8rem; padding: 4px 12px; border: 0; background: transparent; color: var(--on-accent); cursor: pointer; }
 .theme-switch button:hover { background: rgba(255, 255, 255, 0.12); }
 .theme-switch button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.22); font-weight: 700; }
+
+/* Banking Agent chat, laid out like a bank's chat window: a header with the assistant's name and End chat, the
+   assistant's picture, name and time above its message, the customer's message on the right with the time under it,
+   suggested replies as outlined buttons, and a rounded message box with a round send button. */
+.chat-head { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--neutral-300); }
+.chat-head__title { margin: 0; flex: 1; font-size: 1.05rem; font-weight: 700; color: var(--neutral-900); }
+.chat-head__end { background: none; border: none; padding: 6px 8px; border-radius: 6px; color: var(--link); font: inherit;
+  font-weight: 600; cursor: pointer; }
+.chat-head__end:hover:not(:disabled) { text-decoration: underline; }
+.chat-head__end:disabled { color: var(--neutral-700); cursor: default; }
+.chat-avatar { --chat-avatar-bg: var(--blue-600); flex: none; width: 36px; height: 36px; border-radius: 50%;
+  display: inline-grid; place-items: center; background: var(--chat-avatar-bg); color: var(--on-accent); }
+.chat-msg { display: flex; margin-top: 16px; }
+.chat-msg--agent { gap: 10px; align-items: flex-start; max-width: min(70ch, 85%); }
+.chat-msg--continued { margin-top: 6px; }
+.chat-avatar-space { flex: none; width: 36px; }
+.chat-msg__body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.chat-msg__meta { display: flex; flex-direction: column; line-height: 1.25; }
+.chat-msg__name { font-weight: 700; font-size: 0.92rem; color: var(--neutral-900); }
+.chat-msg__time { font-size: 0.8rem; color: var(--neutral-700); }
+.chat-msg__bubble { padding: 10px 16px; border-radius: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-msg--agent .chat-msg__bubble { background: var(--white); border: 1px solid var(--neutral-300); }
+.chat-msg__bubble--typing { padding: 8px 14px; background: var(--white); border: 1px solid var(--neutral-300); }
+.chat-msg--customer { flex-direction: column; align-items: flex-end; margin-left: auto; max-width: min(60ch, 75%); }
+.chat-msg--customer .chat-msg__bubble { background: var(--chat-customer-bg); color: var(--neutral-900); border-radius: 16px; }
+.chat-msg--customer .chat-msg__time { margin-top: 4px; }
+.quick-replies { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 12px 0 0 46px; }
+.quick-reply { background: var(--white); color: var(--link); border: 1.5px solid var(--link); border-radius: 999px;
+  padding: 6px 16px; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.quick-reply:hover { background: var(--blue-100); }
+.chat-composer { align-items: center; gap: 8px; margin-top: auto; padding: 6px 6px 6px 16px; border: 1px solid var(--neutral-700);
+  border-radius: 14px; background: var(--white); }
+.chat-composer:focus-within { border-color: var(--blue-600); box-shadow: 0 0 0 1px var(--blue-600); }
+.chat-composer .field { margin: 0; }
+.chat-composer input { border: none; background: transparent; padding: 10px 0; font-size: 1rem; box-shadow: none; }
+.chat-composer input:focus { outline: none; }
+.chat-send { flex: none; width: 40px; height: 40px; border-radius: 50%; border: none; display: inline-grid; place-items: center;
+  background: var(--blue-600); color: var(--on-accent); cursor: pointer; }
+.chat-send:disabled { background: var(--neutral-300); color: var(--neutral-700); cursor: default; }

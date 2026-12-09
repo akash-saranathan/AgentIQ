@@ -9,11 +9,23 @@ function inline(text: string): ReactNode[] {
 const BULLET = /^\s*[-*•]\s+/;
 
 /**
+ * Removes what a person would never type in a chat: escaped Markdown (\*), code quotes (`) and masked account numbers
+ * written as asterisks, shown instead the way banks show them ("...4821"). The stored text is not changed.
+ */
+export function cleanReply(text: string): string {
+  return text
+    .replace(/\r/g, "")
+    .replace(/\\([*_`#])/g, "$1")
+    .replace(/`/g, "")
+    .replace(/[*xX•]{3,}(?=\d{4}\b)/g, "...");
+}
+
+/**
  * Shows an assistant or customer message as readable text: paragraphs and bullet lists, no bold.
  * Stray Markdown markers (heading hashes, bullet asterisks) are removed rather than shown.
  */
 export function FormattedText({ text }: { text: string }) {
-  const blocks = text.replace(/\r/g, "").split(/\n\s*\n/).filter((b) => b.trim() !== "");
+  const blocks = cleanReply(text).split(/\n\s*\n/).filter((b) => b.trim() !== "");
   return (
     <div className="reply">
       {blocks.map((block, bi) => {
