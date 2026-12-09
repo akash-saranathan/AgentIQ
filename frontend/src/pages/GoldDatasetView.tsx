@@ -13,6 +13,7 @@ import {
 } from "../api/gold";
 import { scenarioName, sourceClassName } from "../api/labels";
 import {
+  AGENT_NAME,
   DataTable,
   EmptyState,
   ErrorState,
@@ -75,7 +76,7 @@ function RecordDetail({ record, metricLabels }: { record: GoldRecordDetail; metr
         <ol className="review-transcript">
           {snap.messages.map((m) => (
             <li key={m.id} className={`review-message review-message--${m.actor}`}>
-              <span className="muted">{m.actor === "customer" ? "Customer" : "Assistant"}</span>
+              <span className="muted">{m.actor === "customer" ? "Customer" : AGENT_NAME}</span>
               <p>{m.content}</p>
             </li>
           ))}

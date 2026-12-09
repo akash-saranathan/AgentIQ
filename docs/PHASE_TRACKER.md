@@ -4,7 +4,7 @@ A one-page checklist of every phase: each sub-task from the build prompt, ticked
 Detailed evidence (commands, test counts, conversation IDs) is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Design choices are in [DECISIONS.md](DECISIONS.md). Requirements come from [AGENT_EVALUATION_BUILD_PROMPT.md](../AGENT_EVALUATION_BUILD_PROMPT.md).
 
 **Last updated:** 2026-12-08
-**Branch:** `phase-16-annotation-consistency` (on top of `main` `a4ea5e9`, which holds PRs #5, #6 and #7)
+**Branch:** `phase-16-annotation-consistency` (main merged in at `75b10f9`, which holds PRs #5 to #8)
 **Live model:** `gemini-3.5-flash-lite` (free tier: a daily quota and a per-minute limit, see D-071; verified live on 2026-12-06)
 
 Legend: ✅ Done · 🟡 Done with open items · 🔄 In progress · ⬜ Not started · ⛔ Blocked
@@ -53,6 +53,9 @@ This file is the single place to see what is done and what is not. Every piece o
 **Next:** the owner's review of Phase 16, then a pull request with the owner's go-ahead; the live check below; the owner's decisions below; optional stretch items.
 
 - [ ] Phase 16: push the branch and open a pull request (owner's go-ahead)
+- [ ] Owner's decision: stored conversations still contain "Meridian" (the old greeting and prompt, 742 of 744 conversations in the demo database, 3 gold records). Keep them as recorded, reset the demo data, or rewrite only the stored greeting text (gold records are never rewritten)
+- [ ] Owner: a Chase logo in place of "AQ" needs the official logo file from the owner; it is not redrawn here (trademark)
+- [ ] PR #8 changed screen wording without updating its tests: 14 frontend tests and some browser tests (API status text, Banking Agent scenario selector) now fail on `main` as well. Fix the tests (owner's go-ahead)
 - [ ] Owner: the semantic comparisons call Gemini (one call per pair of comparable conversations). Live verification of the four demonstration groups needs the owner's go-ahead (about 2 calls on a fresh database: demonstrations 2 and 3)
 
 - [ ] Annotation: after the reveal, the comparison sits at the bottom of the narrow review column, so the rest of the page is empty when scrolled to it. Consider showing it under the transcript (layout only; the owner's call)
@@ -83,6 +86,12 @@ This file is the single place to see what is done and what is not. Every piece o
 Finished tasks, newest first.
 
 **2026-12-08**
+- [x] Main (PR #8, UI demo polish) merged into the Phase 16 branch; both sides of the stylesheet conflict kept
+- [x] The assistant is called "Chase Agent" in every chat transcript (one constant, `AGENT_NAME`); the tab is still "Banking Agent" (D-131)
+- [x] "Meridian" removed from the screens, the assistant's prompt (prompt-1.4) and the test customer's prompt; stored conversations unchanged (D-131)
+- [x] Colours: the violet chat theme from PR #8 replaced by the earlier white and blue; light and dark themes for the whole window, following the system setting by default, with an Auto / Light / Dark switch in the header (D-131)
+  - [x] Colours moved to tokens, dark values chosen separately and checked for contrast; link colour per theme
+  - [x] Test for the switch; screenshots of four tabs in both themes checked
 - [x] Phase 16: Annotation Consistency Agent (owner's brief), branch `phase-16-annotation-consistency` (D-127 to D-130)
   - [x] 16.1–16.2 inspection; three fictional reviewers, separate reviews, hidden ratings, append-only history, rubric version (migration 0013)
   - [x] 16.3–16.4 the Consistency Agent: exact comparison, rule filter, semantic comparison with its own prompt, the calculation and statuses

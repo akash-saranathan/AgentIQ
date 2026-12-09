@@ -10,7 +10,7 @@ import {
   type ScenarioSummary,
   type SendResult,
 } from "../api/conversations";
-import { ChatBubble, EmptyState, ErrorState, LoadingState, StatusPill, Timeline } from "../components/shared";
+import { AGENT_NAME, ChatBubble, EmptyState, ErrorState, LoadingState, StatusPill, Timeline } from "../components/shared";
 import { FormattedText, RevealText, TypingDots } from "../components/Reply";
 import { Link, useSearchParams } from "react-router-dom";
 import { fetchHealth, type HealthResponse } from "../api/health";
@@ -403,7 +403,7 @@ export function BankingAgentPage() {
                 m.actor === "customer" ? (
                   <ChatBubble key={m.seq} actor="customer" label={null} time={clock(m.created_at)}>{m.content}</ChatBubble>
                 ) : (
-                  <ChatBubble key={m.seq} actor="agent1" label="Banking agent" time={clock(m.created_at)}>
+                  <ChatBubble key={m.seq} actor="agent1" label={AGENT_NAME} time={clock(m.created_at)}>
                     {m.seq === revealSeq ? <RevealText text={m.content} /> : <FormattedText text={m.content} />}
                   </ChatBubble>
                 )

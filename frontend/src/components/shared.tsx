@@ -77,6 +77,9 @@ export function Timeline({ items, label }: { items: TimelineItem[]; label: strin
 }
 
 /** `numbered` adds "Agent 1" or "Agent 2" beside the name, for screens where the two agents talk to each other. */
+/** The assistant's name wherever it speaks in a chat transcript. */
+export const AGENT_NAME = "Chase Agent";
+
 export function ChatBubble({ actor, children, numbered = false, label, time }: {
   actor: "customer" | "agent1" | "agent2"; children: ReactNode; numbered?: boolean;
   /** Name shown above the message. null hides it (chat-style); undefined uses the default name. */
@@ -84,7 +87,7 @@ export function ChatBubble({ actor, children, numbered = false, label, time }: {
   /** A short time shown under the message, for example "14:05". */
   time?: string | null;
 }) {
-  const names = { customer: "Customer", agent1: "Banking assistant", agent2: "Test customer" };
+  const names = { customer: "Customer", agent1: AGENT_NAME, agent2: "Test customer" };
   const number = { customer: null, agent1: "Agent 1", agent2: "Agent 2" }[actor];
   const name = label === undefined ? names[actor] : label;
   return (

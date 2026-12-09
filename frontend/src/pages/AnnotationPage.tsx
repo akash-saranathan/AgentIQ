@@ -28,7 +28,7 @@ import {
 } from "../api/review";
 import { STATUS_TEXT as CONSISTENCY_TEXT, STATUS_TONE as CONSISTENCY_TONE } from "../api/consistency";
 import { METHOD_HELP, SCORE_MEANING } from "../api/evaluation";
-import { EmptyState, ErrorState, LoadingState, MethodTag, SourceLabel, StatusPill, type Tone } from "../components/shared";
+import { AGENT_NAME, EmptyState, ErrorState, LoadingState, MethodTag, SourceLabel, StatusPill, type Tone } from "../components/shared";
 import { GoldDatasetView } from "./GoldDatasetView";
 import { PageHeader } from "./PageHeader";
 import { provenance } from "../api/labels";
@@ -143,7 +143,7 @@ function Evidence({ detail }: { detail: CaseDetail }) {
       <ol className="review-transcript" aria-label="Transcript">
         {detail.messages.map((m) => (
           <li key={m.id} className={`review-message review-message--${m.actor}`}>
-            <span className="review-message__who">{m.actor === "customer" ? "Customer" : "Assistant"}</span>
+            <span className="review-message__who">{m.actor === "customer" ? "Customer" : AGENT_NAME}</span>
             <p>{m.content}</p>
           </li>
         ))}

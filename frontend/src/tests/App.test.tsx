@@ -120,4 +120,23 @@ describe("AgentIQ shell", () => {
     await userEvent.click(screen.getByRole("link", { name: "Return to the Banking Agent tab" }));
     expect(screen.getByRole("heading", { level: 1, name: "Banking Agent" })).toBeInTheDocument();
   });
+
+  it("switches the whole window between light and dark, and Auto follows the system setting", async () => {
+    renderAt("/banking-agent");
+    const themes = screen.getByRole("group", { name: "Colour theme" });
+    expect(within(themes).getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+
+    await userEvent.click(within(themes).getByRole("button", { name: "Dark" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(window.localStorage.getItem("agentiq.theme")).toBe("dark");
+    expect(within(themes).getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(within(themes).getByRole("button", { name: "Light" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+
+    await userEvent.click(within(themes).getByRole("button", { name: "Auto" }));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(window.localStorage.getItem("agentiq.theme")).toBeNull();
+  });
 });

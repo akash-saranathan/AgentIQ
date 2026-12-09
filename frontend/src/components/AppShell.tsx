@@ -3,12 +3,25 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { TABS } from "../types/tabs";
 import { DemoReset } from "./DemoReset";
 import { loadTabLocations, saveTabLocations } from "./tabMemory";
+import { THEME_OPTIONS, loadTheme, saveTheme, type ThemeChoice } from "./theme";
 
-export const BRAND_NAME = "Meridian Bank";
 export const PLATFORM_NAME = "Chase AgentIQ Evaluation Platform";
 
 
-/** Persistent header and sidebar around the seven tabs. */
+/** Light, dark, or follow the system (Auto). */
+function ThemeSwitch() {
+  const [choice, setChoice] = useState<ThemeChoice>(loadTheme);
+  return (
+    <div className="theme-switch" role="group" aria-label="Colour theme">
+      {THEME_OPTIONS.map((o) => (
+        <button key={o.key} type="button" aria-pressed={choice === o.key} title={o.help}
+          onClick={() => { saveTheme(o.key); setChoice(o.key); }}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Persistent header and sidebar around the tabs. */
 export function AppShell() {
   // A small dot at the bottom of the menu opens the presenter's reset control; it is not otherwise visible.
   const [adminOpen, setAdminOpen] = useState(false);
@@ -34,6 +47,7 @@ export function AppShell() {
             <div className="app-header__name">{PLATFORM_NAME}</div>
           </div>
         </div>
+        <ThemeSwitch />
       </header>
       <div className="app-body">
         <div className={`sidebar${navOpen ? "" : " sidebar--collapsed"}`}>

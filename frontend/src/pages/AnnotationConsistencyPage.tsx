@@ -7,7 +7,7 @@ import {
   type GroupMember,
 } from "../api/consistency";
 import { REVIEWERS, ReviewApiError, loadReviewer, reviewerName, saveReviewer, type ConsistencyStatus, type ReviewerId } from "../api/review";
-import { Disclosure, EmptyState, ErrorState, LoadingState, MetricTile, SourceLabel, StatusPill } from "../components/shared";
+import { AGENT_NAME, Disclosure, EmptyState, ErrorState, LoadingState, MetricTile, SourceLabel, StatusPill } from "../components/shared";
 import { PageHeader } from "./PageHeader";
 
 const RESULT_TEXT: Record<string, string> = { pass: "Pass", fail: "Fail", na: "N/A" };
@@ -549,7 +549,7 @@ function GroupView({ id, actor, onChanged }: { id: string; actor: ReviewerId; on
             <ol className="review-transcript">
               {c.messages.map((m) => (
                 <li key={m.message_id} className={`review-message review-message--${m.speaker === "customer" ? "customer" : "agent1"}${m.cited ? " review-message--cited" : ""}`}>
-                  <span className="muted">{m.speaker === "customer" ? "Customer" : "Assistant"}{m.cited ? " · cited as evidence" : ""}</span>
+                  <span className="muted">{m.speaker === "customer" ? "Customer" : AGENT_NAME}{m.cited ? " · cited as evidence" : ""}</span>
                   <p>{m.text}</p>
                 </li>
               ))}

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AGENT_NAME } from "./shared";
 
 /** Plain text only. Bold markers (**text**) from the model are removed, not shown as bold; React escapes the rest. */
 function inline(text: string): ReactNode[] {
@@ -58,7 +59,7 @@ export function RevealText({ text }: { text: string }) {
 /** The three dots an assistant shows while it is working on a reply. */
 export function TypingDots() {
   return (
-    <span className="typing" role="img" aria-label="Assistant is typing">
+    <span className="typing" role="img" aria-label={`${AGENT_NAME} is typing`}>
       <span /><span /><span />
     </span>
   );

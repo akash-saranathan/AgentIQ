@@ -165,7 +165,7 @@ describe("Live Testing (Tab 5)", () => {
     const log = screen.getByRole("log", { name: "Conversation" });
     expect(within(log).getAllByText("Pay $500 on my card.")).toHaveLength(1);
     expect(within(log).getByText("Test customer")).toBeInTheDocument();
-    expect(within(log).getByText("Banking assistant")).toBeInTheDocument();
+    expect(within(log).getByText("Chase Agent")).toBeInTheDocument();
     expect(within(log).getByText("prepare_payment")).toBeInTheDocument();
     // Both agents are numbered, and the progress shows the conversation under way.
     expect(within(log).getByText("Agent 1")).toBeInTheDocument();

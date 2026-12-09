@@ -12,7 +12,7 @@ const detail = {
   conversation_status: "active",
   fixture_label: "seeded_illustrative: correct successful payment",
   messages: [
-    { id: "MSG-1", seq: 1, actor: "agent1", content: "Hello, I'm the Meridian Bank assistant." },
+    { id: "MSG-1", seq: 1, actor: "agent1", content: "Hello, I'm your banking assistant." },
     { id: "MSG-2", seq: 2, actor: "customer", content: "Pay $500 on my card from checking" },
   ],
   events: [],
