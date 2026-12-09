@@ -318,11 +318,6 @@ body { margin: 0; }
 .live-layout { grid-template-columns: 300px minmax(0, 1fr) 280px; }
 .live-run__head { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .live-run__head .section-title { margin: 0; }
-/* A run that had already finished when the page opened: said plainly, so a replay never looks like a run in progress. */
-.live-run__saved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; padding: 10px 12px;
-  border: 1px solid var(--note-border); border-left: 4px solid var(--note-strong); border-radius: 8px;
-  background: var(--note-bg); color: var(--note-text); }
-.live-run__saved p { margin: 0; flex: 1 1 320px; }
 .live-run__meta { margin: 8px 0; }
 .live-run__log { margin-top: 12px; }
 .live-run__tool { font-size: 0.85rem; color: var(--neutral-700); margin: 2px 0 2px 12px; }

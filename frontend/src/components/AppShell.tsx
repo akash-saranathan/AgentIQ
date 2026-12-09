@@ -22,6 +22,9 @@ function ThemeSwitch() {
 }
 
 /** Persistent header and sidebar around the tabs. */
+/** Tabs whose sidebar link does not return to where the tab was left. */
+const OPENS_CLEAN = ["/live-testing"];
+
 export function AppShell() {
   // A small dot at the bottom of the menu opens the presenter's reset control; it is not otherwise visible.
   const [adminOpen, setAdminOpen] = useState(false);
@@ -30,6 +33,9 @@ export function AppShell() {
   const location = useLocation();
   const currentTab = TABS.find((t) => location.pathname === t.path)?.path;
   const tabLocations = { ...loadTabLocations(), ...(currentTab ? { [currentTab]: location.search } : {}) };
+  // Live Testing always opens clean: reopening an earlier run made it look like a test was running (owner, 2026-12-08).
+  // A batch that is still running is shown by the page itself, so a running test never looks stopped.
+  for (const path of OPENS_CLEAN) delete tabLocations[path];
   useEffect(() => {
     if (currentTab) saveTabLocations({ ...loadTabLocations(), [currentTab]: location.search });
   }, [currentTab, location.search]);

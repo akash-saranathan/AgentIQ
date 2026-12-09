@@ -43,7 +43,7 @@ describe("AgentIQ shell", () => {
     window.sessionStorage.clear();
   });
 
-  it("sidebar links return to where each tab was left, so a running test or a chosen conversation stays (BUG-003)", async () => {
+  it("sidebar links return to where each tab was left, so a chosen conversation stays (BUG-003); Live Testing opens clean", async () => {
     const shell = (path: string) => render(
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -53,22 +53,31 @@ describe("AgentIQ shell", () => {
         </Routes>
       </MemoryRouter>,
     );
-    const first = shell("/live-testing?batch=BATCH-1&run=RUN-1");
+    const first = shell("/trace-evaluation?conversation=CONV-1");
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    await userEvent.click(within(nav).getByRole("link", { name: /Trace & Evaluation/ }));
-    expect(screen.getByTestId("location")).toHaveTextContent("/trace-evaluation");
-    expect(within(nav).getByRole("link", { name: /Live Testing/ })).toHaveAttribute("href", "/live-testing?batch=BATCH-1&run=RUN-1");
-    expect(within(nav).getByRole("link", { name: /Pre-production/ })).toHaveAttribute("href", "/pre-production");
     await userEvent.click(within(nav).getByRole("link", { name: /Live Testing/ }));
-    expect(screen.getByTestId("location")).toHaveTextContent("/live-testing?batch=BATCH-1&run=RUN-1");
+    expect(screen.getByTestId("location")).toHaveTextContent("/live-testing");
+    expect(within(nav).getByRole("link", { name: /Trace & Evaluation/ })).toHaveAttribute("href", "/trace-evaluation?conversation=CONV-1");
+    expect(within(nav).getByRole("link", { name: /Pre-production/ })).toHaveAttribute("href", "/pre-production");
+    await userEvent.click(within(nav).getByRole("link", { name: /Trace & Evaluation/ }));
+    expect(screen.getByTestId("location")).toHaveTextContent("/trace-evaluation?conversation=CONV-1");
     first.unmount();
 
+    // Live Testing never reopens an earlier run: its link stays plain even after a run was shown there.
+    const second = shell("/live-testing?batch=BATCH-1&run=RUN-1");
+    const navLive = screen.getByRole("navigation", { name: "Primary" });
+    await userEvent.click(within(navLive).getByRole("link", { name: /Pre-production/ }));
+    expect(within(navLive).getByRole("link", { name: /Live Testing/ })).toHaveAttribute("href", "/live-testing");
+    second.unmount();
+
     // A reload in this browser tab keeps the memory; a stored value can only ever be a query string.
-    window.sessionStorage.setItem("agentiq.tabLocations", JSON.stringify({ "/annotation": "//evil.example", "/live-testing": "?run=RUN-2" }));
+    window.sessionStorage.setItem("agentiq.tabLocations", JSON.stringify({ "/annotation": "//evil.example",
+      "/trace-evaluation": "?conversation=CONV-2", "/live-testing": "?run=RUN-2" }));
     shell("/banking-agent");
     const nav2 = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav2).getByRole("link", { name: /Annotation & Gold/ })).toHaveAttribute("href", "/annotation");
-    expect(within(nav2).getByRole("link", { name: /Live Testing/ })).toHaveAttribute("href", "/live-testing?run=RUN-2");
+    expect(within(nav2).getByRole("link", { name: /Trace & Evaluation/ })).toHaveAttribute("href", "/trace-evaluation?conversation=CONV-2");
+    expect(within(nav2).getByRole("link", { name: /Live Testing/ })).toHaveAttribute("href", "/live-testing");
   });
 
   it("lists exactly the eight tabs in the specified order, Annotation Consistency right after Annotation & Gold", () => {
