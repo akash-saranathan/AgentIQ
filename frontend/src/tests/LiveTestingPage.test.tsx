@@ -109,6 +109,30 @@ describe("Live Testing (Tab 5)", () => {
     expect(Object.fromEntries(url)).toEqual({ batch: "BATCH-1", run: "RUN-1", config: "TAC-1", version: "2" });
     // The stream resumes after the stored events, so nothing is shown twice.
     expect(FakeEventSource.instances[0].url).toBe("/api/test-runs/RUN-1/events?after=1");
+    // A run in progress is not labelled as a saved one.
+    expect(screen.queryByRole("note", { name: "Saved run" })).not.toBeInTheDocument();
+  });
+
+  it("says plainly that a run finished before the page opened is a saved replay, and can show it all at once", async () => {
+    stub((url) => (url.startsWith("/api/test-runs/RUN-1") ? json(run({
+      status: "completed", stop_reason: "customer_done", finished_at: "2026-12-05T10:00:30Z", events: [
+        ev(1, "run_started", { config_name: "Cautious payer" }),
+        ev(2, "message", { speaker: "agent1", text: "Hello, how can I help?", delivered: true }),
+        ev(3, "message", { speaker: "customer", text: "I'd like to pay my card.", delivered: true }),
+        ev(4, "run_terminal", { status: "completed", stop_reason: "customer_done" }),
+      ] })) : undefined));
+    renderAt("/live-testing?run=RUN-1");
+
+    const note = await screen.findByRole("note", { name: "Saved run" });
+    expect(note).toHaveTextContent(/Saved run: nothing is running now\./);
+    expect(note).toHaveTextContent(/finished on .+; its conversation is replayed from the saved record/);
+    expect(FakeEventSource.instances).toHaveLength(0);
+
+    await userEvent.click(within(note).getByRole("button", { name: "Show the whole conversation now" }));
+    const log = screen.getByRole("log", { name: "Conversation" });
+    expect(within(log).getByText("Hello, how can I help?")).toBeInTheDocument();
+    expect(within(log).getByText("I'd like to pay my card.")).toBeInTheDocument();
+    expect(within(note).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("opened with nothing selected and every batch finished, it shows no run", async () => {

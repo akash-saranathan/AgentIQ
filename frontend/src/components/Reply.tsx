@@ -41,19 +41,20 @@ export function FormattedText({ text }: { text: string }) {
 const REVEAL_TOTAL_MS = 600;
 const REVEAL_MAX_STEP_MS = 40;
 
-/** Shows a new reply word by word, like a chat assistant typing it out. The full text is shown at the end. */
-export function RevealText({ text }: { text: string }) {
+/** Shows a new reply word by word, like a chat assistant typing it out. The full text is shown at the end, or at once
+ * when `instant` is set. */
+export function RevealText({ text, instant = false }: { text: string; instant?: boolean }) {
   const tokens = useMemo(() => text.split(/(?<=\s)/), [text]);
   const step = Math.min(REVEAL_MAX_STEP_MS, Math.max(8, REVEAL_TOTAL_MS / Math.max(1, tokens.length)));
   const [shown, setShown] = useState(0);
 
   useEffect(() => {
-    if (shown >= tokens.length) return;
+    if (instant || shown >= tokens.length) return;
     const timer = window.setTimeout(() => setShown((n) => n + 1), step);
     return () => window.clearTimeout(timer);
-  }, [shown, tokens.length, step]);
+  }, [instant, shown, tokens.length, step]);
 
-  return <FormattedText text={tokens.slice(0, shown).join("")} />;
+  return <FormattedText text={instant ? text : tokens.slice(0, shown).join("")} />;
 }
 
 /** The three dots an assistant shows while it is working on a reply. */

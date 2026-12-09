@@ -52,6 +52,10 @@ function RunView({ runId, onFinished, onSummary }: { runId: string; onFinished: 
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [stopping, setStopping] = useState(false);
+  // True when the run had already finished before this page opened it: what follows is a replay of the saved record,
+  // not something happening now, and the page must say so.
+  const [saved, setSaved] = useState(false);
+  const [instant, setInstant] = useState(false); // "Show the whole conversation now": no pacing, no typing
   const end = useRef<HTMLDivElement>(null);
   const onFinishedRef = useRef(onFinished);
   useEffect(() => { onFinishedRef.current = onFinished; }, [onFinished]);
@@ -70,7 +74,7 @@ function RunView({ runId, onFinished, onSummary }: { runId: string; onFinished: 
       if (!active) return;
       setRun(loaded);
       add(loaded.events ?? []);
-      if (FINAL.includes(loaded.status)) return;
+      if (FINAL.includes(loaded.status)) { setSaved(true); return; }
       const last = Math.max(0, ...(loaded.events ?? []).map((e) => e.seq));
       source = new EventSource(runEventsUrl(runId, last));
       const handle = (message: MessageEvent<string>) => {
@@ -135,6 +139,10 @@ function RunView({ runId, onFinished, onSummary }: { runId: string; onFinished: 
   const turns = ordered.filter((e) => e.type === "message" && e.data.speaker === "customer" && e.data.delivered).length;
   const elapsed = seconds(run.started_at, FINAL.includes(run.status) ? run.finished_at : now);
   const offline = run.run_mode === "offline_fixture";
+  const finishedDate = run.finished_at ? new Date(run.finished_at) : null;
+  const finishedAt = finishedDate && !Number.isNaN(finishedDate.getTime())
+    ? finishedDate.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+    : null;
   const evaluating = ordered.some((e) => e.type === "evaluation_started");
   const evaluated = ordered.some((e) => e.type === "evaluation_finished");
   const talked = evaluating || Boolean(terminal);
@@ -165,8 +173,22 @@ function RunView({ runId, onFinished, onSummary }: { runId: string; onFinished: 
         <RunStatus run={run} />
         {offline ? <SourceLabel>Offline replay: scripted messages, not a live conversation</SourceLabel> : null}
       </div>
+      {saved ? (
+        <div className="live-run__saved" role="note" aria-label="Saved run">
+          <p>
+            <strong>Saved run: nothing is running now.</strong> This run finished
+            {finishedAt ? ` on ${finishedAt}` : " earlier"}; its conversation is replayed from the saved record. To test
+            again, choose a test customer in Run setup and press Start run.
+          </p>
+          {shown < paced.length ? (
+            <button type="button" className="button button--secondary button--small" onClick={() => { setInstant(true); setShown(paced.length); }}>
+              Show the whole conversation now
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <p className="muted live-run__meta" aria-live="polite">
-        {running ? (lastStage ? text(lastStage.data.label) : "Waiting to start") : "Finished"} · {turns} customer
+        {running ? (lastStage ? text(lastStage.data.label) : "Waiting to start") : saved && finishedAt ? `Finished ${finishedAt}` : "Finished"} · {turns} customer
         {turns === 1 ? " turn" : " turns"} · {elapsed}s elapsed · {run.run_ref}
       </p>
       <ol className="run-steps" aria-label="Run progress">
@@ -193,7 +215,7 @@ function RunView({ runId, onFinished, onSummary }: { runId: string; onFinished: 
             return (
               <div key={e.id} className={`live-turn ${fromCustomer ? "live-turn--end" : "live-turn--start"}`}>
                 <ChatBubble numbered actor={fromCustomer ? "agent2" : "agent1"}>
-                  <RevealText text={text(e.data.text)} />
+                  <RevealText text={text(e.data.text)} instant={instant} />
                   {!delivered ? <div className="muted">Not sent: {text(e.data.note)}</div> : null}
                 </ChatBubble>
               </div>

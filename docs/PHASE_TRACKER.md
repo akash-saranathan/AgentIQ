@@ -86,6 +86,8 @@ This file is the single place to see what is done and what is not. Every piece o
 Finished tasks, newest first.
 
 **2026-12-08**
+- [x] Live Testing: a run that had already finished when the page opened was replayed message by message with no sign it was over, so it looked like a test running now (owner, 2026-12-08). It is now labelled "Saved run: nothing is running now" with its finish time, and "Show the whole conversation now" skips the replay; runs watched live are unchanged
+  - [x] Test; browser check in both themes on a scratch database
 - [x] Main (PR #8, UI demo polish) merged into the Phase 16 branch; both sides of the stylesheet conflict kept
 - [x] The assistant is called "Chase Agent" in every chat transcript (one constant, `AGENT_NAME`); the tab is still "Banking Agent" (D-131)
 - [x] "Meridian" removed from the screens, the assistant's prompt (prompt-1.4) and the test customer's prompt; stored conversations unchanged (D-131)
